@@ -1,122 +1,77 @@
 import csv
+import hashlib
+import re
 from pathlib import Path
-from typing import Iterator
+from tempfile import NamedTemporaryFile
 
-import torch
-from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
-from docling.datamodel.base_models import InputFormat
-from docling.datamodel.pipeline_options import PdfPipelineOptions
-from docling.document_converter import DocumentConverter, PdfFormatOption
+from PIL import Image
+from pypdf import PdfReader
 
-
-def create_docling_converter(
-    do_ocr: bool = False,
-    do_table_structure: bool = True,
-    batch_size: int = 32,
-) -> DocumentConverter:
-    """Inicializa DocumentConverter optimizado para GPU (CUDA si está disponible)."""
-    device = AcceleratorDevice.CUDA if torch.cuda.is_available() else AcceleratorDevice.AUTO
-    pipeline_options = PdfPipelineOptions(
-        do_ocr=do_ocr,
-        do_table_structure=do_table_structure,
-        layout_batch_size=batch_size,
-        table_batch_size=batch_size,
-        accelerator_options=AcceleratorOptions(num_threads=8, device=device),
-    )
-    return DocumentConverter(
-        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options)}
-    )
+def image_folder(document: Path, root: Path) -> Path:
+    """Obtiene la marca y el modelo de la ruta relativa a docs/."""
+    brand = document.parent.parts[0] if document.parent.parts else "sin-marca"
+    name = re.sub(r"[^a-z0-9]+", "-", document.stem.lower()).strip("-")
+    name = re.sub(r"^\d{4}-", "", name).removeprefix(f"{brand.lower()}-")
+    model = re.split(r"-(?:owners-manual|manual)(?:-|$)", name, maxsplit=1)[0]
+    return root / brand / (model or document.stem)
 
 
-def iter_docling_pdfs(
-    pdf_folder: str,
-    converter: DocumentConverter | None = None,
-) -> Iterator[tuple[Path, object]]:
-    """Convierte los PDFs uno a uno con Docling y los va entregando sin acumularlos todos."""
-    folder = Path(pdf_folder)
-    if converter is None:
-        converter = create_docling_converter()
+def image_filename(image_id: str) -> str:
+    return f"imagen-{image_id[:20]}.png"
 
-    pdf_paths = sorted(folder.rglob("*.pdf"))
-    total = len(pdf_paths)
-    for idx, pdf_path in enumerate(pdf_paths, start=1):
-        print(f"📄 [{idx}/{total}] Procesando con Docling: {pdf_path.name}...")
+
+def save_image(original: Image.Image, folder: Path) -> tuple[Path, str]:
+    """Guarda una copia por conjunto de píxeles, incluida la transparencia."""
+    image = original.convert("RGBA")
+    image_id = hashlib.sha256(
+        f"{image.width}x{image.height}:".encode() + image.tobytes()
+    ).hexdigest()
+    target = folder / image_filename(image_id)
+    if target.exists():
+        return target, image_id
+
+    folder.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=folder, prefix=".image-", delete=False) as output:
+        temporary = Path(output.name)
         try:
-            result = converter.convert(str(pdf_path))
-            yield pdf_path, result.document
-        except Exception as e:
-            print(f"⚠️  No se pudo procesar {pdf_path.name}: {e}")
-            continue
+            image.save(output, format="PNG")
+            output.close()
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return target, image_id
 
 
-def load_pdfs(pdf_folder: str) -> list[dict]:
-    documents = []
-    for pdf_path, doc in iter_docling_pdfs(pdf_folder):
-        try:
-            page_numbers = sorted(doc.pages.keys()) if getattr(doc, "pages", None) else []
-            if not page_numbers:
-                raise ValueError("Sin páginas indexadas")
-
-            for page_num in page_numbers:
-                text = doc.export_to_markdown(page_no=page_num).strip()
-                if not text:
-                    continue
-
-                documents.append({
-                    "id": f"{pdf_path.stem}_p{page_num}",
-                    "source": "manual_pdf",
-                    "title": pdf_path.stem,
-                    "content": text,
-                    "url": str(pdf_path),
-                    "published_at": "",
-                    "metadata": {
-                        "archivo": pdf_path.name,
-                        "pagina": page_num,
-                    },
-                })
-        except (TypeError, ValueError):
-            text = doc.export_to_markdown().strip()
+def pdf_sections(path: Path, image_dir: Path | None):
+    with path.open("rb") as stream:
+        for number, page in enumerate(PdfReader(stream).pages, start=1):
+            text = (page.extract_text() or "").strip()
             if text:
-                documents.append({
-                    "id": f"{pdf_path.stem}_p1",
-                    "source": "manual_pdf",
-                    "title": pdf_path.stem,
-                    "content": text,
-                    "url": str(pdf_path),
-                    "published_at": "",
-                    "metadata": {
-                        "archivo": pdf_path.name,
-                        "pagina": 1,
-                    },
-                })
-
-    return documents
-
-
-def load_csvs(csv_folder: str) -> list[dict]:
-    documents = []
-    folder = Path(csv_folder)
-
-    for csv_path in sorted(folder.rglob("*.csv")):
-        with open(csv_path, mode="r", encoding="utf-8-sig", errors="replace") as f:
-            reader = csv.DictReader(f)
-            for row_num, row in enumerate(reader, start=1):
-                text = " | ".join(
-                    f"{k}: {v}" for k, v in row.items() if v and str(v).strip()
-                )
-                if not text:
+                yield text, {"page": number}
+            if image_dir is None:
+                continue
+            seen = set()
+            for embedded in page.images:
+                if embedded.image is None:
                     continue
+                asset, image_id = save_image(embedded.image, image_dir)
+                if asset not in seen:
+                    seen.add(asset)
+                    yield asset, {"page": number, "image_id": image_id}
 
-                documents.append({
-                    "id": f"{csv_path.stem}_row_{row_num}",
-                    "source": "csv_datos",
-                    "title": csv_path.stem,
-                    "content": text,
-                    "url": str(csv_path),
-                    "published_at": "",
-                    "metadata": {
-                        "archivo": csv_path.name,
-                        "fila": row_num,
-                    },
-                })
-    return documents
+
+def csv_sections(path: Path):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream)
+        headers = next(reader, [])
+        for number, row in enumerate(reader, start=1):
+            if not row or not any(value.strip() for value in row):
+                continue
+            if len(row) != len(headers):
+                raise ValueError(f"Registro CSV {number}: se esperaban {len(headers)} columnas")
+            text = "\n".join(
+                f"{label}: {value.strip()}"
+                for label, value in zip(headers, row)
+                if value.strip()
+            )
+            yield text, {"row": number}
