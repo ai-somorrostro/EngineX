@@ -19,7 +19,7 @@ flowchart LR
 | 01 · Revisión inicial | Cerrada | Probamos la extracción en el clúster con una página real del Mazda CX-3. |
 | 02 · Formato de los documentos | Cerrada | Acordamos conservar el ID, el título, el texto, la fuente y la URL si se conoce. Cada fragmento de PDF lleva también su página. |
 | 03 · Preparación de documentos | Cerrada | Verificamos 18 PDF, 2 CSV y 53.849 enlaces a imágenes. El código está integrado en `develop`. |
-| 04 · Modelo de embeddings | Cerrada | Elegimos MiniLM tras probar tres modelos con diez preguntas. |
+| 04 · Modelo de embeddings | Cerrada | Elegimos MiniLM y validamos el filtro en Elasticsearch. |
 
 ## Preparación de documentos
 
@@ -54,20 +54,25 @@ escuchando en Prefect, ejecútalo con `--serve`.
 
 ## Modelo de embeddings
 
-Probamos 10 preguntas en español sobre 5.622 fragmentos de cuatro manuales de
-Audi y Mazda. Un acierto significa que la página esperada apareció entre los
-cinco primeros resultados.
+Comparamos cinco modelos con las mismas diez preguntas en español e inglés.
 
-| Modelo | Aciertos | Tiempo en GPU | Memoria en GPU |
+| Modelo | Parámetros | Español | Inglés |
 | --- | ---: | ---: | ---: |
-| **MiniLM multilingüe** | **4/10** | **3,77 s** | **521 MiB** |
-| E5 | 3/10 | 25,97 s | 1.645 MiB |
-| BGE-M3 | 4/10 | 93,32 s | 3.180 MiB |
+| MiniLM multilingüe | 117,7 M | 4/10 | 5/10 |
+| E5 | 278,0 M | 3/10 | 5/10 |
+| BGE-M3 | 567,8 M | 4/10 | 6/10 |
+| Qwen3-Embedding-0.6B | 595,8 M | 3/10 | 5/10 |
+| Qwen3-Embedding-8B | 7.567,3 M | 6/10 | 7/10 |
 
-Nos quedamos con **MiniLM**. Empató en aciertos con BGE-M3, colocó las páginas
-esperadas más arriba de media y usó menos tiempo y memoria. Los 4 aciertos
-miden la búsqueda por similitud de texto en esta prueba. La siguiente fase
-probará también la búsqueda por palabras clave y los filtros.
+Para la primera versión usaremos **MiniLM**, preguntas en inglés y un filtro
+por marca, modelo y año en Elasticsearch. Si falta un dato para identificar
+el manual, Antonio Lobato lo pedirá y conservará la pregunta original.
 
-Consulta la [comparativa completa](docs/models-comparison.md) para ver cómo
-repetir la prueba.
+En la prueba con el manual conocido, MiniLM recuperó la página esperada
+en **9 de 10** preguntas en inglés, frente a **8 de 10** con Qwen3-8B.
+Repetimos la prueba en una instancia local de Elasticsearch y obtuvimos
+el mismo **9 de 10**. Queda llevar el filtro y la aclaración al chatbot.
+Añadiremos la traducción automática más adelante.
+
+Consulta la [comparativa completa](docs/models-comparison.md) para ver los
+tiempos, la memoria y cómo repetir la prueba.

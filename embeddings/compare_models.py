@@ -1,3 +1,4 @@
+import argparse
 import json
 import re
 import time
@@ -12,6 +13,8 @@ MODELS = {
     "MiniLM": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     "E5": "intfloat/multilingual-e5-base",
     "BGE-M3": "BAAI/bge-m3",
+    "Qwen3": "Qwen/Qwen3-Embedding-0.6B",
+    "Qwen3-8B": "Qwen/Qwen3-Embedding-8B",
 }
 
 CX3 = "mazda/2022_cx-3_manual_en_optimized.md"
@@ -34,10 +37,24 @@ QUESTIONS = [
 ]
 
 
-def load_fragments():
+ENGLISH_QUESTIONS = [
+    "Where should I position the jack when changing a wheel on the Mazda CX-3?",
+    "What stops children from opening a Mazda CX-3 rear door from the inside?",
+    "What does the Mazda CX-3 manual say about jump-starting a frozen battery?",
+    "What does cruise control do in the Audi A3?",
+    "How do I cancel an emergency call started by accident in the Audi A3?",
+    "What should I watch out for when refilling Audi A3 windshield washer fluid in winter?",
+    "What does the tire pressure monitoring system monitor in the Mazda CX-30?",
+    "How do I turn on the heated steering wheel in the Mazda CX-30?",
+    "What are the different ways to charge the battery in the Audi Q4 e-tron?",
+    "Can several Audi Q4 e-tron charging timers be active at the same time?",
+]
+
+
+def load_fragments(markdown_dir):
     fragments = []
     for manual in (CX3, CX30, A3, Q4):
-        content = (MARKDOWN / manual).read_text(encoding="utf-8")
+        content = (markdown_dir / manual).read_text(encoding="utf-8")
         for block in content.split("\n\n---\n\n"):
             match = re.search(r"^<!-- (\{.*\}) -->\n\n", block, re.MULTILINE)
             if match is None:
@@ -50,9 +67,16 @@ def load_fragments():
 
 
 def compare(name, model_id, fragments, device):
-    model = SentenceTransformer(model_id, device=device, local_files_only=True)
+    is_qwen = model_id.startswith("Qwen/")
+    options = {"dtype": torch.float16} if is_qwen and device == "cuda" else {}
+    model = SentenceTransformer(
+        model_id, device=device, local_files_only=True, model_kwargs=options,
+    )
+    parameters = sum(parameter.numel() for parameter in model.parameters())
     texts = [fragment[2] for fragment in fragments]
-    questions = [item[0] for item in QUESTIONS]
+    if len(QUESTIONS) != len(ENGLISH_QUESTIONS):
+        raise ValueError("Debe haber una versión inglesa por cada pregunta")
+    questions = [item[0] for item in QUESTIONS] + ENGLISH_QUESTIONS
     if name == "E5":
         texts = [f"passage: {text}" for text in texts]
         questions = [f"query: {question}" for question in questions]
@@ -61,8 +85,14 @@ def compare(name, model_id, fragments, device):
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
     start = time.perf_counter()
-    documents = model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
-    queries = model.encode(questions, normalize_embeddings=True, show_progress_bar=False)
+    batch_size = 16 if name == "Qwen3-8B" else 32
+    documents = model.encode(
+        texts, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=True,
+    )
+    queries = model.encode(
+        questions, batch_size=batch_size, prompt_name="query" if is_qwen else None,
+        normalize_embeddings=True, show_progress_bar=False,
+    )
     if device == "cuda":
         torch.cuda.synchronize()
     elapsed = time.perf_counter() - start
@@ -70,33 +100,52 @@ def compare(name, model_id, fragments, device):
 
     rankings = (queries @ documents.T).argsort(axis=1)[:, ::-1]
     positions = []
-    for (_, manual, page), ranking in zip(QUESTIONS, rankings):
+    positions_by_manual = []
+    for (_, manual, page), ranking in zip(QUESTIONS * 2, rankings, strict=True):
         position = next(
             rank for rank, index in enumerate(ranking, start=1)
             if fragments[index][:2] == (manual, page)
         )
         positions.append(position)
+        # Todas las preguntas de esta prueba nombran el modelo. Simulamos
+        # un filtro explícito por ese manual, sin usar la página esperada.
+        pages = dict.fromkeys(
+            fragments[index][1] for index in ranking if fragments[index][0] == manual
+        )
+        positions_by_manual.append(list(pages).index(page) + 1)
 
-    hits = sum(position <= 5 for position in positions)
-    mean_reciprocal_rank = sum(1 / position for position in positions) / len(positions)
     print(
-        f"{name}: {hits}/{len(positions)} en top 5 | MRR {mean_reciprocal_rank:.3f} "
-        f"| {elapsed:.2f} s | {memory if memory is not None else '-'} MiB "
-        f"| {documents.shape[1]} dimensiones | puestos: {positions}",
+        f"{name}: {parameters:,} parámetros | {elapsed:.2f} s "
+        f"| {memory if memory is not None else '-'} MiB | {documents.shape[1]} dimensiones",
         flush=True,
     )
+    size = len(QUESTIONS)
+    for label, results in (("fragmentos", positions), ("páginas en su manual", positions_by_manual)):
+        for language, ranks in (("ES", results[:size]), ("EN", results[size:])):
+            hits = sum(rank <= 5 for rank in ranks)
+            mrr = sum(1 / rank for rank in ranks) / len(ranks)
+            print(
+                f"  {language}, {label}: {hits}/{len(ranks)} en top 5 "
+                f"| MRR {mrr:.3f} | puestos: {ranks}",
+                flush=True,
+            )
 
 
 def main():
-    fragments = load_fragments()
+    parser = argparse.ArgumentParser(description="Compara modelos con preguntas en español e inglés.")
+    parser.add_argument("--markdown-dir", type=Path, default=MARKDOWN)
+    parser.add_argument("--models", nargs="+", choices=MODELS, default=["MiniLM", "E5", "BGE-M3", "Qwen3"])
+    args = parser.parse_args()
+
+    fragments = load_fragments(args.markdown_dir)
     pages = {(manual, page) for manual, page, _ in fragments}
     for _, manual, page in QUESTIONS:
         if (manual, page) not in pages:
             raise ValueError(f"Falta la página {page} de {manual}")
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"{len(fragments)} fragmentos, {len(QUESTIONS)} preguntas, dispositivo: {device}", flush=True)
-    for name, model_id in MODELS.items():
-        compare(name, model_id, fragments, device)
+    print(f"{len(fragments)} fragmentos, {len(QUESTIONS)} preguntas por idioma, dispositivo: {device}", flush=True)
+    for name in args.models:
+        compare(name, MODELS[name], fragments, device)
 
 
 if __name__ == "__main__":
