@@ -52,6 +52,22 @@ extraer solo el texto. El flujo usa Prefect y puede publicar los fragmentos
 en Kafka mediante `KAFKA_BOOTSTRAP_SERVERS` y `KAFKA_TOPIC`. Para dejarlo
 escuchando en Prefect, ejecútalo con `--serve`.
 
+## Elasticsearch local
+
+El clúster de desarrollo tiene tres nodos aptos para ser master y no depende
+de un nodo de arranque fijo. Puedes iniciar cualquier par; por ejemplo:
+
+```sh
+docker compose up -d third-node first-node
+```
+
+El clúster elegirá el master cuando haya quórum. Los nodos se pueden consultar
+en `http://localhost:9200` (first-node), `http://localhost:9201` (second-node)
+y `http://localhost:9202` (third-node). Después de formar el clúster por
+primera vez, elimina `cluster.initial_master_nodes` de los tres servicios
+antes de reiniciarlo. En Linux, Elasticsearch requiere un
+`vm.max_map_count` de al menos `262144` en el host.
+
 ## Modelo de embeddings
 
 Comparamos cinco modelos con las mismas diez preguntas en español e inglés.
