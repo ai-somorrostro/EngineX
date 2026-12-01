@@ -151,6 +151,7 @@ if __name__ == "__main__":
         limpieza_imagenes.serve(
             name="limpieza-imagenes",
             parameters={"max_workers": args.workers, "batch_size": args.batch_size},
+            limit=1,
         )
     else:
         limpieza_imagenes(max_workers=args.workers, batch_size=args.batch_size)
