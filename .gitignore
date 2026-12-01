@@ -1,8 +1,17 @@
 # Python
 __pycache__/
+*.py[cod]
+*$py.class
 
+# Cachés y resultados de pruebas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
-# Virtual environments 
+# Virtual environments
 .venv/
 
 # Environment
@@ -10,18 +19,25 @@ __pycache__/
 .env.*
 !.env.example
 
+# Dependencies and build output
+node_modules/
+build/
+dist/
+
 # Logs
 *.log
 logs/
 
-# Programas comprimidos
+# Servicios y distribuciones locales
 enginex-stack/
 comprimidos/
+stack/
+*.tar.gz
 
 # Documentos y archivos generados a partir de los docs
 data/*
 
-# Modelos
+# Modelos y datos locales de benchmark
 modelos_decision/modelos/*
 modelos_decision/benchmark/data/*
 modelos_decision/llama.cpp/*

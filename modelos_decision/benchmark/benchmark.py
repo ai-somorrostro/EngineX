@@ -57,7 +57,11 @@ def guardar_resultados(name, tiempos, vrams, vram_pico, t_total):
         "modelo no yo si": str(no_si),
         "modelo si yo no": str(si_no),
     }
-    res_rows = list(csv.DictReader(RES_CSV.open(newline="", encoding="utf-8"))) if RES_CSV.exists() else [{"metrica": k} for k in metricas]
+    if RES_CSV.exists():
+        with RES_CSV.open(newline="", encoding="utf-8") as f:
+            res_rows = [{k.strip(): v.strip() for k, v in rr.items()} for rr in csv.DictReader(f)]
+    else:
+        res_rows = [{"metrica": k} for k in metricas]
     for rr in res_rows:
         rr[name] = metricas.get(rr["metrica"], "")
     with RES_CSV.open("w", newline="", encoding="utf-8") as f:
@@ -155,5 +159,55 @@ for name, gguf, mmproj in LLAMA_MODELS:
     finally:
         proc.terminate()
         proc.wait()
+
+# 3. d1-2B HuggingFace (single y batches)
+BATCH_SIZES = [32, 64, 128, 256, 512, 1024]
+HF_DIR = BASE / "modelos" / "d1-2B"
+if any(not r.get("d1-2B-hf") or any(not r.get(f"d1-2B-batch{b}") for b in BATCH_SIZES) for r in rows):
+    from transformers import AutoModel
+
+    d1_hf = AutoModel.from_pretrained(str(HF_DIR), trust_remote_code=True, dtype=torch.bfloat16).to("cuda")
+
+    if any(not r.get("d1-2B-hf") for r in rows):
+        def pred_d1_hf(img_path, marca, modelo):
+            img = Image.open(img_path).convert("RGB")
+            res = d1_hf.system_one({"marca": marca, "modelo": modelo}, QUESTIONS, media=[img])
+            return res["answers"]["guardar"]["choice"]
+
+        correr_modelo("d1-2B-hf", pred_d1_hf, use_torch_vram=True)
+
+    for bsize in BATCH_SIZES:
+        col = f"d1-2B-batch{bsize}"
+        if all(r.get(col) for r in rows):
+            continue
+        for r in rows:
+            r.setdefault(col, "")
+        pendientes = [r for r in rows if not r[col]]
+        tiempos, vrams, pico = [], [], 0.0
+        torch.cuda.reset_peak_memory_stats()
+        t_total = time.perf_counter()
+        for i in range(0, len(pendientes), bsize):
+            lote = pendientes[i:i + bsize]
+            t0 = time.perf_counter()
+            reqs = [
+                ({"marca": r["marca"], "modelo": r["modelo"]}, QUESTIONS,
+                 [Image.open(IMG_DIR / r["marca"] / r["modelo"] / r["imagen"]).convert("RGB")])
+                for r in lote
+            ]
+            outs = d1_hf.system_one_batch(reqs)
+            torch.cuda.synchronize()
+            dt = (time.perf_counter() - t0) / len(lote)
+            v = torch.cuda.memory_allocated() / 1024**3
+            pico = torch.cuda.max_memory_allocated() / 1024**3
+            for r, out in zip(lote, outs):
+                r[col] = out["answers"]["guardar"]["choice"]
+                tiempos.append(dt)
+                vrams.append(v)
+            guardar_csv()
+            print(f"[{col} {min(i + bsize, len(pendientes))}/{len(pendientes)}]")
+        guardar_resultados(col, tiempos, vrams, pico, time.perf_counter() - t_total)
+
+    del d1_hf
+    torch.cuda.empty_cache()
 
 print(f"Resultados guardados en {RES_CSV}")
