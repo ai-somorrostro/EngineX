@@ -23,3 +23,5 @@ data/*
 
 # Modelos
 modelos_decision/modelos/*
+modelos_decision/benchmark/data/*
+modelos_decision/llama.cpp/*
