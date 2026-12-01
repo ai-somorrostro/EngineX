@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+
+
+# Virtual environments 
+.venv/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# Programas comprimidos
+enginex-stack/
+comprimidos/
+
+# Documentos y archivos generados a partir de los docs
+data/*
+
+# Modelos
+modelos_decision/modelos/*
