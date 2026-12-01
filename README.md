@@ -76,3 +76,32 @@ Añadiremos la traducción automática más adelante.
 
 Consulta la [comparativa completa](docs/models-comparison.md) para ver los
 tiempos, la memoria y cómo repetir la prueba.
+
+## Cómo probarlo en el clúster
+
+Desde la raíz del proyecto, con el entorno Python activo, usa el comando del paso que quieras probar.
+
+| Paso | Comando |
+| --- | --- |
+| Preparar los manuales PDF y las fichas CSV | `python -m rag.run_chunking --no-kafka` |
+| Repetir la comparativa con MiniLM | `python embeddings/compare_models.py --models MiniLM` |
+| Cargar los manuales en Elasticsearch | `python -m rag.indexar_manuales` |
+| Buscar en los manuales | `python -m rag.retrieval_chat` |
+
+Para la búsqueda, escribe la pregunta en inglés. Después introduce la marca,
+el modelo y el año cuando te los pida. Por ejemplo, pregunta
+`Where should I position the jack when changing a wheel in the Mazda CX-3?`
+y escribe `Mazda`, `CX-3` y `2022` en sus campos. Entre los resultados
+debería aparecer la página 444 del PDF.
+
+El código sigue el orden de la práctica de clase. Primero
+`recuperar_documentos()` usa MiniLM para representar la pregunta y
+Elasticsearch busca por similitud en el manual del coche.
+Después `construir_contexto()` muestra el texto, el manual y la página.
+
+El índice de prueba se llama `enginex-manuales`. Cárgalo una vez con
+`rag.indexar_manuales` después del chunking. Si estás en una copia de
+trabajo y los Markdown están en otra carpeta, pasa su ruta al cargador
+con `--markdown-dir`. Puedes indicar otro servidor
+con `--url` y otro índice con `--index`. Si el servidor pide una API key,
+ponla en `ELASTIC_API_KEY`.
