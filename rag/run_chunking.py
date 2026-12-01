@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 from prefect import flow, get_run_logger, task
 from prefect.cache_policies import NO_CACHE
+from prefect.deployments import run_deployment
 from prefect.futures import as_completed
 from prefect.task_runners import ThreadPoolTaskRunner
 
@@ -20,6 +21,7 @@ from rag.kafka_producer import crear_producer, publicar_chunks
 from rag.loader import csv_sections, image_folder, pdf_sections
 
 ROOT = Path(__file__).resolve().parent.parent
+LIMPIEZA_DEPLOYMENT = "rag-limpieza-imagenes/limpieza-imagenes"
 
 
 def input_files(data: Path):
@@ -146,6 +148,7 @@ def chunking_flow(
         pendientes.append((path, target, source))
 
     failed = False
+    procesados_ok = 0
     workers = max(1, max_workers)
     if workers == 1:
         for path, target, source in pendientes:
@@ -155,6 +158,7 @@ def chunking_flow(
                     path, target, source, path.relative_to(data).as_posix(),
                     image_dir, chunk_size, overlap, producer=producer,
                 )
+                procesados_ok += 1
             except Exception as error:
                 logger.error(f"{path}: {error}")
                 failed = True
@@ -167,6 +171,7 @@ def chunking_flow(
                     ruta = en_curso.pop(terminado)
                     try:
                         terminado.result()
+                        procesados_ok += 1
                     except Exception as error:
                         logger.error(f"{ruta}: {error}")
                         failed = True
@@ -181,9 +186,17 @@ def chunking_flow(
                 ruta = en_curso.pop(terminado)
                 try:
                     terminado.result()
+                    procesados_ok += 1
                 except Exception as error:
                     logger.error(f"{ruta}: {error}")
                     failed = True
+
+    if procesados_ok and not text_only:
+        try:
+            run_deployment(name=LIMPIEZA_DEPLOYMENT, timeout=0, as_subflow=False)
+            logger.info(f"Lanzado deployment {LIMPIEZA_DEPLOYMENT}")
+        except Exception as error:
+            logger.warning(f"No se pudo lanzar {LIMPIEZA_DEPLOYMENT}: {error}")
     return int(failed)
 
 
