@@ -197,13 +197,14 @@ def main() -> int:
     parser.add_argument("--overlap", type=int, default=100)
     parser.add_argument("--text-only", action="store_true", help="Omite la extracción de imágenes.")
     parser.add_argument("--workers", type=int, default=2, help="Archivos en paralelo (default: 2).")
+    parser.add_argument("--no-kafka", action="store_true", help="Genera Markdown sin publicar en Kafka.")
     parser.add_argument("--serve", action="store_true", help="Registra y deja el flujo escuchando en Prefect.")
     args = parser.parse_args()
     if not 0 <= args.overlap < args.chunk_size:
         parser.error("--overlap debe ser menor que --chunk-size y como mínimo 0")
 
     if args.serve:
-        chunking_flow.serve(name="chunking-manual")
+        chunking_flow.serve(name="chunking-manual", parameters={"enviar_kafka": not args.no_kafka})
         return 0
 
     return chunking_flow(
@@ -212,6 +213,7 @@ def main() -> int:
         overlap=args.overlap,
         pdf_path=str(args.file) if args.file else None,
         text_only=args.text_only,
+        enviar_kafka=not args.no_kafka,
         max_workers=args.workers,
         data_dir=str(args.data_dir),
         output_dir=str(args.output_dir) if args.output_dir else None,
