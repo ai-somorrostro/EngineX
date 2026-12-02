@@ -185,17 +185,38 @@ function esCatalogo(texto) {
     && /\b(?:coches|modelos|veh[ií]culos|cars|models|vehicles|audis|potencia|caballos|bhp|horsepower|hp|potentes)\b/i.test(texto);
 }
 
+const patronAnio = /\b(?:19\d{2}|20\d{2}|2100)\b/;
+const sinAnioExplicito = /^(?:no (?:lo )?s[eé]|sin a[nñ]o|i don.t know)$/i;
+
+function esPregunta(texto) {
+  return /[¿?]|^(?:(?:y|and)\s+)?(?:c[oó]mo|qu[eé]|cu[aá]ndo|d[oó]nde|cu[aá]l(?:es)?|cu[aá]nt[oa]s?|por qu[eé]|how|what|when|where|why|which)\b/i.test(texto);
+}
+
+async function marcasDisponibles() {
+  if (!marcas) {
+    const datos = await pedir("/catalogo");
+    marcas = [...new Set(datos.coches.map(f => f.marca))].sort((a, b) => b.length - a.length);
+  }
+  return marcas;
+}
+
+async function cocheEnPregunta(texto) {
+  const trozo = texto.match(/\b(?:de (?:un |una |mi |el |la )?|del |en (?:un |una |mi |el |la )?|para (?:un |una |mi |el |la )?|in (?:a |an |my |the )?|on (?:a |an |my |the )?|for (?:a |an |my |the )?)([^?¿]+)[?\s]*$/i);
+  if (!trozo) return "";
+  const datos = trozo[1].trim();
+  const catalogo = await marcasDisponibles();
+  return catalogo.some(m => datos.toLowerCase().startsWith(m.toLowerCase() + " ")) ? datos : "";
+}
+
 async function completarCoche(coche, texto) {
-  const numero = texto.match(/\b(?:19\d{2}|20\d{2}|2100)\b/);
-  const nombre = texto.replace(/\b(?:de(?:l año)?|from|year)\s+(?=(?:19\d{2}|20\d{2}|2100)\b)/i, "")
-    .replace(/\b(?:19\d{2}|20\d{2}|2100)\b/, "").replace(/^[\s,·]+|[\s,·.]+$/g, "");
+  const numero = texto.match(patronAnio);
+  const nombre = texto.replace(patronAnio, "").trim()
+    .replace(/\s+(?:de(?:l año)?|from|year)$/i, "")
+    .replace(/^[\s,·]+|[\s,·.]+$/g, "");
   const simplificado = nombre.toLocaleLowerCase("es");
-  if (nombre && !/^(?:no (?:lo )?s[eé]|sin a[nñ]o|i don.t know)$/i.test(nombre)) {
-    if (!marcas) {
-      const datos = await pedir("/catalogo");
-      marcas = [...new Set(datos.coches.map(f => f.marca))].sort((a, b) => b.length - a.length);
-    }
-    const marca = marcas.find(m => simplificado === m.toLowerCase() ||
+  if (nombre && !sinAnioExplicito.test(nombre)) {
+    const catalogo = await marcasDisponibles();
+    const marca = catalogo.find(m => simplificado === m.toLowerCase() ||
       simplificado.startsWith(m.toLowerCase() + " ") || simplificado.startsWith(m.toLowerCase() + ","));
     if (marca || !coche.marca) {
       const fabricante = marca || nombre.split(/[\s,]+/)[0];
@@ -236,11 +257,13 @@ async function contestar(siguiente, texto) {
   }
 
   const coche = siguiente.coche;
-  const sinAnio = /^(?:no (?:lo )?s[eé]|sin a[nñ]o|i don.t know)$/i.test(texto);
-  if (siguiente.eligiendo) {
+  const sinAnio = sinAnioExplicito.test(texto);
+  if (siguiente.eligiendo && !esPregunta(texto)) {
     await completarCoche(coche, texto);
   } else {
     siguiente.pendiente = texto;
+    const indicado = await cocheEnPregunta(texto);
+    if (indicado) await completarCoche(coche, indicado);
   }
 
   if (!coche.marca || !coche.modelo || (coche.anio === null && !sinAnio)) {

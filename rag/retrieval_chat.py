@@ -145,6 +145,8 @@ def consulta_en_ingles(pregunta, modelo, anterior=""):
             {"role": "system", "content": (
                 "Write one standalone English search question for an owner's manual. "
                 "Keep the user's exact intent, including whether they want to check or replace a part. "
+                "Use terminology found in owner's manuals. Translate 'cómo mido el aceite' or 'cómo mido la cantidad de aceite' "
+                "as 'How do I check the engine oil level?'. Preserve requests for oil capacity or oil replacement. "
                 "Use the preceding question only to resolve references. Preserve names and acronyms. "
                 "Keep an already standalone English question unchanged. "
                 "Do not answer the question. Return it in the consulta field."

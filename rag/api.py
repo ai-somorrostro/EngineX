@@ -146,7 +146,8 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
     try:
         anio = datos.anio
         alias_mazda = marca == "mazda" and modelo in {"3", "mazda-3", "mazda3"}
-        if anio is None or alias_mazda:
+        modelo_compacto = modelo.replace("-", "")
+        if anio is None or alias_mazda or any(c.isdigit() for c in modelo):
             manuales = {}
             for coche, _ in listar_coches(url, indice, marca):
                 nombre = coche["model"]
@@ -154,7 +155,7 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
                     nombre in {"3", "mazda-3", "mazda3"}
                     or nombre.startswith(("mazda3-", "mazda-3-"))
                 )
-                if nombre == modelo or es_mazda3:
+                if nombre.replace("-", "") == modelo_compacto or es_mazda3:
                     manuales.setdefault(coche["year"], set()).add(nombre)
 
             if anio is None and len(manuales) > 1:
