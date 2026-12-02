@@ -1,0 +1,11 @@
+# Configuración de Kibana 9.5.5 para Docker.
+server.port: 5601
+server.host: "0.0.0.0"
+
+# Los nombres de servicio se resuelven dentro de la red de Docker Compose.
+elasticsearch.hosts:
+  - "http://first-node:9200"
+  - "http://second-node:9200"
+  - "http://third-node:9200"
+
+# La seguridad está desactivada en el clúster de desarrollo.

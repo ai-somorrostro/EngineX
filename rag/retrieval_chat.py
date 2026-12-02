@@ -198,7 +198,7 @@ def mostrar_catalogo(coches, pregunta=""):
 
 def main():
     parser = argparse.ArgumentParser(description="Busca fragmentos de los manuales de EngineX.")
-    parser.add_argument("--url", default="http://127.0.0.1:19200")
+    parser.add_argument("--url", default="http://127.0.0.1:9201")
     parser.add_argument("--index", default="enginex-manuales")
     parser.add_argument("--modelo-local", default="qwen2.5vl:7b")
     parser.add_argument("--solo-fragmentos", action="store_true")
