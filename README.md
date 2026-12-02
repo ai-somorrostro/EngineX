@@ -256,3 +256,22 @@ El historial se guarda en Elasticsearch. Puedes cambiar el servidor con
 con `ELASTIC_HISTORY_INDEX`. Si el clúster requiere autenticación, usa
 `ELASTIC_API_KEY` con permisos de lectura en los manuales y de lectura y
 escritura en el historial.
+
+### Probar una pregunta desde la terminal
+
+Con la API en marcha, abre otra terminal del clúster y ejecuta:
+
+```sh
+curl -fsS http://127.0.0.1:8000/preguntas \
+  -H 'Content-Type: application/json' \
+  -d '{"pregunta":"What does the TPMS monitor in the Mazda CX-30?","marca":"Mazda","modelo":"CX-30","anio":2026}'
+```
+
+La respuesta debe tener el estado `respondida` y citar la página 219 del
+manual. Para comprobar que se guardó, consulta la última entrada:
+
+```sh
+curl -fsS 'http://127.0.0.1:8000/historial?limite=1'
+```
+
+El `id` de la pregunta debe coincidir con el de la entrada del historial.
