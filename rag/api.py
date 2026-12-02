@@ -12,6 +12,7 @@ from ollama import ResponseError
 from pydantic import BaseModel, Field, StringConstraints
 
 from embeddings.embedder import LocalEmbedder
+from rag.retrieval_chat import MODELO_LOCAL
 from rag.indexar_manuales import peticion
 from rag.retrieval_chat import (
     ampliar_contexto,
@@ -122,7 +123,7 @@ def preguntar(datos: Pregunta):
 
     try:
         texto, fuentes = responder_con_fuentes(
-            datos.pregunta, documentos, os.getenv("OLLAMA_MODEL", "qwen2.5vl:7b"),
+            datos.pregunta, documentos, os.getenv("OLLAMA_MODEL", MODELO_LOCAL),
         )
     except (ResponseError, OSError, TimeoutError, ValueError) as error:
         raise HTTPException(503, "No se pudo consultar el modelo local.") from error
