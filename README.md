@@ -29,9 +29,11 @@ flowchart LR
 - **Respuesta.** Qwen recibe la pregunta y los fragmentos de texto. Usa más
   contexto de la primera página recuperada y cita las páginas que respaldan
   la respuesta. Si los fragmentos no explican lo que se pregunta, muestra un aviso.
-- **Interfaz.** FastAPI entrega la respuesta y guarda la consulta en
-  Elasticsearch. En la demo, si dejas el año vacío, el chat usa el único año
-  disponible o te pide elegir entre varios sin volver a escribir la pregunta.
+- **Interfaz.** Escribe primero tu pregunta. Para consultar un manual, el
+  chat pide marca, modelo y año y recuerda el coche durante la conversación.
+  Con «sin año» puedes ver los años disponibles.
+- **Conversaciones.** La lista lateral permite crear, reabrir y borrar chats.
+  Se guardan en Elasticsearch y se asocian al navegador que los creó.
 - **Respuestas visuales.** Los procedimientos aparecen como pasos numerados.
   Si hay imágenes extraídas de una página citada, el chat muestra una
   selección de esa página.

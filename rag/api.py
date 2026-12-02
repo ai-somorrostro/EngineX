@@ -12,6 +12,7 @@ from ollama import ResponseError
 from pydantic import BaseModel, Field, StringConstraints
 
 from rag.catalogo import consultar_catalogo
+from rag.conversaciones import router as conversaciones
 from rag.imagenes_manual import imagenes_de_pagina
 
 from embeddings.embedder import LocalEmbedder
@@ -25,6 +26,7 @@ from rag.retrieval_chat import (
 )
 
 app = FastAPI(title="Antonio Lobato")
+app.include_router(conversaciones)
 _embedder = None
 _lock = Lock()
 
@@ -129,11 +131,7 @@ def abrir_manual(marca: str, nombre: str):
     return FileResponse(archivo, media_type="application/pdf")
 
 
-@app.post(
-    "/preguntas", response_model=EntradaHistorial | ElegirAnio, status_code=201,
-    responses={200: {"model": ElegirAnio}},
-)
-def preguntar(datos: Pregunta, respuesta_http: Response):
+def resolver_pregunta(datos: Pregunta) -> Respuesta | ElegirAnio:
     modelo = "-".join(datos.modelo.lower().split())
     marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
     url = url_elasticsearch()
@@ -153,7 +151,6 @@ def preguntar(datos: Pregunta, respuesta_http: Response):
                     manuales.setdefault(coche["year"], set()).add(nombre)
 
             if anio is None and len(manuales) > 1:
-                respuesta_http.status_code = 200
                 return ElegirAnio(anios=sorted(manuales, reverse=True))
             if anio is None and manuales:
                 anio = next(iter(manuales))
@@ -185,12 +182,28 @@ def preguntar(datos: Pregunta, respuesta_http: Response):
             )
         ]
     estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
-    respuesta = Respuesta(
+    return Respuesta(
         **datos.model_dump(exclude={"anio"}), anio=anio,
         respuesta=texto, fuentes=fuentes, estado=estado,
         manual_url=enlace_manual(documentos[0]["manual"]) if estado == "sin_evidencia" else None,
         fecha=datetime.now(timezone.utc),
     )
+
+
+@app.post("/chat/respuesta", response_model=Respuesta | ElegirAnio)
+def responder_chat(datos: Pregunta):
+    return resolver_pregunta(datos)
+
+
+@app.post(
+    "/preguntas", response_model=EntradaHistorial | ElegirAnio, status_code=201,
+    responses={200: {"model": ElegirAnio}},
+)
+def preguntar(datos: Pregunta, respuesta_http: Response):
+    respuesta = resolver_pregunta(datos)
+    if isinstance(respuesta, ElegirAnio):
+        respuesta_http.status_code = 200
+        return respuesta
     try:
         guardado = peticion(f"{url_historial()}/_doc?refresh=wait_for", "POST", respuesta.model_dump(mode="json"))
     except (URLError, TimeoutError) as error:
@@ -211,6 +224,11 @@ def consultar_historial(limite: Annotated[int, Query(ge=1, le=100)] = 20):
     except (URLError, TimeoutError) as error:
         raise HTTPException(503, "No se pudo conectar al historial.") from error
     return [EntradaHistorial(id=item["_id"], **item["_source"]) for item in datos["hits"]["hits"]]
+
+@app.get("/chat.js", include_in_schema=False)
+def javascript_chat():
+    return FileResponse(Path(__file__).with_name("web") / "chat.js", media_type="text/javascript")
+
 
 @app.get("/", include_in_schema=False)
 def interfaz():

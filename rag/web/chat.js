@@ -1,0 +1,335 @@
+const porId = id => document.getElementById(id);
+const campo = porId("pregunta");
+const panel = porId("mensajes");
+const estado = porId("estado");
+const sesion = localStorage.getItem("enginex.sesion") || crypto.randomUUID();
+localStorage.setItem("enginex.sesion", sesion);
+
+const cocheVacio = () => ({marca: "", modelo: "", anio: null});
+const chatVacio = () => ({
+  titulo: "", mensajes: [], coche: cocheVacio(), pendiente: "", eligiendo: false, anterior: "", revision: 0,
+});
+let id = crypto.randomUUID();
+let chat = chatVacio();
+let ocupado = false;
+let marcas;
+
+async function pedir(ruta, metodo = "GET", datos) {
+  const r = await fetch(ruta, {
+    method: metodo,
+    headers: {"X-Chat-Session": sesion, "Content-Type": "application/json"},
+    body: datos === undefined ? undefined : JSON.stringify(datos),
+  });
+  const cuerpo = r.status === 204 ? null : await r.json();
+  if (!r.ok) {
+    throw new Error(typeof cuerpo.detail === "string" ? cuerpo.detail : "No se pudo completar la consulta.");
+  }
+  return cuerpo;
+}
+
+function elemento(tipo, texto) {
+  const nodo = document.createElement(tipo);
+  if (texto) nodo.textContent = texto;
+  return nodo;
+}
+
+function enlace(ruta, texto, prefijo) {
+  if (typeof ruta !== "string" || !ruta.startsWith(prefijo)) return elemento("span", texto);
+  const a = elemento("a", texto);
+  a.href = ruta;
+  a.target = "_blank";
+  a.rel = "noopener";
+  return a;
+}
+
+function mostrarTexto(destino, texto) {
+  let lista;
+  for (const linea of texto.split(/\n+/).filter(Boolean)) {
+    const paso = linea.match(/^\s*(?:(\d+)[.)]|[-•])\s+(.+)/);
+    if (!paso) {
+      lista = null;
+      destino.append(elemento("p", linea));
+    } else {
+      const tipo = paso[1] ? "ol" : "ul";
+      if (lista?.localName !== tipo) {
+        lista = elemento(tipo);
+        if (paso[1]) lista.start = Number(paso[1]);
+        destino.append(lista);
+      }
+      lista.append(elemento("li", paso[2]));
+    }
+  }
+}
+
+function mostrarMensaje(mensaje, activo) {
+  const tarjeta = elemento("article");
+  tarjeta.className = mensaje.rol;
+  tarjeta.setAttribute("aria-label", mensaje.rol === "usuario" ? "Tú" : "Antonio Lobato");
+  if (mensaje.rol === "usuario") tarjeta.append(elemento("p", mensaje.texto));
+  else mostrarTexto(tarjeta, mensaje.texto);
+  if (mensaje.coches?.length) {
+    const lista = elemento("ol");
+    for (const coche of mensaje.coches) {
+      const potencia = coche.potencia == null ? "" : ` · ${coche.potencia} bhp`;
+      lista.append(elemento("li", `${coche.marca} ${coche.modelo}${potencia}`));
+    }
+    tarjeta.append(lista);
+  }
+  if (mensaje.anios?.length && activo) {
+    const opciones = elemento("div");
+    opciones.className = "anios";
+    for (const anio of mensaje.anios) {
+      const boton = elemento("button", String(anio));
+      boton.type = "button";
+      boton.addEventListener("click", () => enviar(String(anio)));
+      opciones.append(boton);
+    }
+    tarjeta.append(opciones);
+  }
+  if (mensaje.fuentes?.length) {
+    const imagenes = elemento("div");
+    imagenes.className = "imagenes";
+    const lista = elemento("ul");
+    lista.setAttribute("aria-label", "Fuentes consultadas");
+    const vistas = new Set();
+    for (const fuente of mensaje.fuentes) {
+      const li = elemento("li");
+      li.append(enlace(fuente.url, `${fuente.manual} · página ${fuente.pagina} del PDF`, "/manuales/"));
+      lista.append(li);
+      for (const url of fuente.imagenes || []) {
+        if (!url.startsWith("/imagenes/") || vistas.has(url) || vistas.size >= 3) continue;
+        vistas.add(url);
+        const figura = elemento("figure");
+        const imagen = elemento("img");
+        imagen.src = url;
+        imagen.alt = `Imagen del manual, página ${fuente.pagina}`;
+        imagen.loading = "lazy";
+        imagen.addEventListener("error", () => figura.remove());
+        figura.append(imagen, elemento("figcaption", `Página ${fuente.pagina} del manual`));
+        imagenes.append(figura);
+      }
+    }
+    tarjeta.append(imagenes, lista);
+  }
+  if (mensaje.manual_url) {
+    tarjeta.append(enlace(mensaje.manual_url, "Abrir el manual completo", "/manuales/"));
+  }
+  return tarjeta;
+}
+
+function mostrarChat() {
+  panel.replaceChildren(...chat.mensajes.map((m, i) => mostrarMensaje(m, i === chat.mensajes.length - 1)));
+  porId("inicio").hidden = chat.mensajes.length > 0;
+  porId("borrar").hidden = !chat.revision;
+  porId("cambiar").hidden = !chat.coche.marca;
+  const vehiculo = [chat.coche.marca, chat.coche.modelo, chat.coche.anio].filter(Boolean).join(" · ");
+  porId("vehiculo").textContent = vehiculo;
+  porId("vehiculo").hidden = !vehiculo;
+}
+
+function aviso(texto = "", error = false) {
+  estado.textContent = texto;
+  estado.classList.toggle("error", error);
+}
+
+function seleccionar(chatId, datos) {
+  id = chatId;
+  chat = datos;
+  campo.value = "";
+  localStorage.setItem("enginex.activo", id);
+  mostrarChat();
+}
+
+async function listarChats() {
+  const resultados = await pedir("/conversaciones");
+  porId("chats").replaceChildren(...resultados.map(item => {
+    const li = elemento("li");
+    const boton = elemento("button", item.titulo || "Nuevo chat");
+    boton.className = "secundario";
+    boton.type = "button";
+    if (item.id === id) boton.setAttribute("aria-current", "true");
+    boton.addEventListener("click", () => operar(async () => {
+      seleccionar(item.id, await pedir("/conversaciones/" + item.id));
+      await listarChats();
+    }));
+    li.append(boton);
+    return li;
+  }));
+}
+
+async function operar(accion, mensaje = "") {
+  if (ocupado) return;
+  ocupado = true;
+  porId("enviar").disabled = porId("nuevo").disabled = porId("borrar").disabled = true;
+  aviso(mensaje);
+  try {
+    await accion();
+    aviso();
+  } catch (error) {
+    aviso(error.message, true);
+  } finally {
+    ocupado = false;
+    porId("enviar").disabled = porId("nuevo").disabled = porId("borrar").disabled = false;
+  }
+}
+
+async function guardar(datos) {
+  const r = await pedir("/conversaciones/" + id, "PUT", datos);
+  seleccionar(id, r);
+  await listarChats();
+  panel.lastElementChild?.scrollIntoView({block: "nearest"});
+  campo.focus({preventScroll: true});
+}
+
+function esCatalogo(texto) {
+  return /\b(?:l[ií]sta(?:me|r)?|mu[eé]strame|cat[aá]logo|list|rank|top)\b/i.test(texto)
+    && /\b(?:coches|modelos|veh[ií]culos|cars|models|vehicles|potencia|caballos|bhp|horsepower|hp|potentes)\b/i.test(texto);
+}
+
+async function completarCoche(coche, texto) {
+  const numero = texto.match(/\b(?:19\d{2}|20\d{2}|2100)\b/);
+  const nombre = texto.replace(/\b(?:de(?:l año)?|from|year)\s+(?=(?:19\d{2}|20\d{2}|2100)\b)/i, "")
+    .replace(/\b(?:19\d{2}|20\d{2}|2100)\b/, "").replace(/^[\s,·]+|[\s,·.]+$/g, "");
+  const simplificado = nombre.toLocaleLowerCase("es");
+  if (nombre && !/^(?:no (?:lo )?s[eé]|sin a[nñ]o|i don.t know)$/i.test(nombre)) {
+    if (!marcas) {
+      const datos = await pedir("/catalogo");
+      marcas = [...new Set(datos.coches.map(f => f.marca))].sort((a, b) => b.length - a.length);
+    }
+    const marca = marcas.find(m => simplificado === m.toLowerCase() ||
+      simplificado.startsWith(m.toLowerCase() + " ") || simplificado.startsWith(m.toLowerCase() + ","));
+    if (marca || !coche.marca) {
+      const fabricante = marca || nombre.split(/[\s,]+/)[0];
+      coche.marca = fabricante;
+      coche.modelo = nombre.slice(fabricante.length).replace(/^[\s,·]+/, "");
+      coche.anio = null;
+    } else {
+      coche.modelo = nombre;
+      coche.anio = null;
+    }
+  }
+  if (numero) coche.anio = Number(numero[0]);
+}
+
+function preguntarDatos(coche) {
+  if (!coche.marca) return "¿Qué marca, modelo y año tiene el coche? Por ejemplo, Mazda CX-30 de 2026.";
+  if (!coche.modelo) return "¿Cuál es el modelo y el año?";
+  return "¿De qué año es? Si no lo sabes, escribe «sin año» para ver los manuales disponibles.";
+}
+
+function respuestaDeManual(r) {
+  const textos = {
+    sin_manual: "No encontré un manual indexado para ese coche y año. Escribe otros datos del coche para volver a buscar.",
+    sin_evidencia: "Encontré páginas del manual, pero no encontré en ellas una respuesta a tu pregunta.",
+  };
+  return {
+    texto: textos[r.estado] || r.respuesta,
+    fuentes: r.fuentes,
+    manual_url: r.manual_url,
+  };
+}
+
+async function contestar(siguiente, texto) {
+  if (esCatalogo(texto)) {
+    const datos = await pedir("/catalogo?" + new URLSearchParams({pregunta: texto}));
+    return {texto: datos.mensaje, coches: datos.coches};
+  }
+
+  const coche = siguiente.coche;
+  const sinAnio = /^(?:no (?:lo )?s[eé]|sin a[nñ]o|i don.t know)$/i.test(texto);
+  if (siguiente.eligiendo) {
+    await completarCoche(coche, texto);
+  } else {
+    siguiente.pendiente = texto;
+  }
+
+  if (!coche.marca || !coche.modelo || (coche.anio === null && !sinAnio)) {
+    siguiente.eligiendo = true;
+    return {texto: preguntarDatos(coche)};
+  }
+  siguiente.eligiendo = false;
+  if (!siguiente.pendiente) {
+    return {texto: "Coche guardado para este chat. ¿Qué quieres consultar?"};
+  }
+
+  const pregunta = siguiente.pendiente;
+  const seguimiento = /^(?:and\b|y\b|¿y\b|what about\b)/i.test(pregunta);
+  const conContexto = seguimiento && siguiente.anterior
+    ? `${pregunta}\nPrevious question for context: ${siguiente.anterior}`.slice(0, 1000)
+    : pregunta;
+  const r = await pedir("/chat/respuesta", "POST", {pregunta: conContexto, ...coche});
+  if (r.estado === "elegir_anio") {
+    siguiente.eligiendo = true;
+    return {texto: "Hay manuales de varios años. ¿Cuál es el tuyo?", anios: r.anios};
+  }
+  if (r.estado === "sin_manual") {
+    siguiente.eligiendo = true;
+    return respuestaDeManual(r);
+  }
+  coche.anio = r.anio;
+  if (!seguimiento || !siguiente.anterior) siguiente.anterior = pregunta;
+  siguiente.pendiente = "";
+  return respuestaDeManual(r);
+}
+
+function enviar(texto) {
+  texto = texto.trim();
+  if (!texto) return;
+  return operar(async () => {
+    if (chat.mensajes.length > 298) throw new Error("Este chat alcanzó su límite. Abre uno nuevo para seguir.");
+    const siguiente = structuredClone(chat);
+    siguiente.titulo ||= texto.slice(0, 80);
+    siguiente.mensajes.push({rol: "usuario", texto});
+    panel.append(mostrarMensaje({rol: "usuario", texto}));
+    porId("inicio").hidden = true;
+    try {
+      siguiente.mensajes.push({rol: "asistente", ...await contestar(siguiente, texto)});
+      await guardar(siguiente);
+    } catch (error) {
+      mostrarChat();
+      throw error;
+    }
+  }, "Preparando respuesta…");
+}
+
+porId("formulario").addEventListener("submit", evento => {
+  evento.preventDefault();
+  enviar(campo.value);
+});
+campo.addEventListener("keydown", evento => {
+  if (evento.key === "Enter" && !evento.shiftKey && !evento.isComposing) {
+    evento.preventDefault();
+    porId("formulario").requestSubmit();
+  }
+});
+porId("nuevo").addEventListener("click", () => operar(async () => {
+  seleccionar(crypto.randomUUID(), chatVacio());
+  await listarChats();
+  campo.focus();
+}));
+porId("cambiar").addEventListener("click", () => operar(async () => {
+  if (chat.mensajes.length === 300) throw new Error("Abre un chat nuevo para consultar otro coche.");
+  const siguiente = structuredClone(chat);
+  siguiente.coche = cocheVacio();
+  siguiente.anterior = "";
+  siguiente.eligiendo = true;
+  siguiente.mensajes.push({rol: "asistente", texto: preguntarDatos(siguiente.coche)});
+  await guardar(siguiente);
+}));
+porId("borrar").addEventListener("click", () => {
+  if (ocupado || !confirm("¿Borrar esta conversación y sus mensajes?")) return;
+  operar(async () => {
+    await pedir("/conversaciones/" + id, "DELETE");
+    seleccionar(crypto.randomUUID(), chatVacio());
+    await listarChats();
+  });
+});
+
+operar(async () => {
+  const activo = localStorage.getItem("enginex.activo");
+  const resultados = await pedir("/conversaciones");
+  if (resultados.some(item => item.id === activo)) {
+    seleccionar(activo, await pedir("/conversaciones/" + activo));
+  }
+  await listarChats();
+});

@@ -7,255 +7,71 @@
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10141b; color: #eef2f8; }
     * { box-sizing: border-box; }
-    body { margin: 0; }
-    main { width: min(100% - 2rem, 46rem); margin: 4rem auto; }
-    header { margin-bottom: 2rem; }
-    h1 { margin: 0 0 .45rem; font-size: clamp(2.1rem, 7vw, 3.4rem); line-height: 1.05; }
-    h2 { margin: 0 0 1rem; font-size: 1.2rem; }
-    p { line-height: 1.55; }
-    header p { margin: 0; color: #bec9d8; }
-    form, #respuesta { padding: clamp(1rem, 4vw, 1.7rem); background: #191f29; border: 1px solid #354050; border-radius: 1rem; }
-    #coche { display: grid; grid-template-columns: 1fr 1fr 7rem; gap: .8rem; }
-    label { display: grid; gap: .4rem; font-weight: 600; }
-    label[for="pregunta"] { margin-top: 1rem; }
-    input, textarea, select, button { font: inherit; }
-    input, textarea, select { width: 100%; padding: .65rem .75rem; border: 1px solid #556478; border-radius: .55rem; background: #10141b; color: inherit; }
-    textarea { min-height: 6rem; resize: vertical; }
-    :focus-visible { outline: 2px solid #66dbb7; outline-offset: 3px; }
-    button { margin-top: 1rem; padding: .65rem 1rem; border: 0; border-radius: .55rem; background: #6de1be; color: #101b17; font-weight: 700; cursor: pointer; }
+    body { margin: 0; min-height: 100dvh; display: grid; grid-template-columns: 16rem minmax(0, 1fr); }
+    button, textarea { font: inherit; }
+    button { border: 0; border-radius: .55rem; padding: .65rem .85rem; background: #6de1be; color: #101b17; font-weight: 650; cursor: pointer; }
     button:disabled { opacity: .6; cursor: wait; }
-    #estado { color: #bec9d8; min-height: 1.55rem; }
-    #estado[data-error] { color: #ffb6ab; }
-    #texto { overflow-wrap: anywhere; }
-    #texto > :first-child { margin-top: 0; }
-    #texto li, #catalogo li { margin: .55rem 0; line-height: 1.5; }
-    #imagenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }
-    #imagenes[hidden] { display: none; }
-    #imagenes figure { margin: .8rem 0 0; color: #bec9d8; }
-    #imagenes img { width: 100%; height: 12rem; object-fit: contain; background: white; border-radius: .55rem; }
-    #imagenes figcaption { margin-top: .35rem; }
-    #fuentes a, #manual-completo { color: #82e4c6; }
-    #fuentes { color: #bec9d8; padding-left: 1.3rem; margin-bottom: 0; overflow-wrap: anywhere; }
-    @media (max-width: 32rem) {
-      main { margin-top: 2rem; }
-      #coche { grid-template-columns: 1fr; }
+    button.secundario { background: #263141; color: inherit; }
+    :focus-visible { outline: 2px solid #6de1be; outline-offset: 3px; }
+    aside { padding: 1.25rem 1rem; background: #171d26; border-right: 1px solid #303a4b; }
+    aside h2 { font-size: .95rem; margin: 1.5rem 0 .65rem; color: #bec9d8; }
+    #chats { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
+    #chats button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+    #chats [aria-current="true"] { box-shadow: inset 3px 0 #6de1be; }
+    main { width: min(100% - 2rem, 50rem); margin: 0 auto; display: flex; flex-direction: column; min-height: 100dvh; }
+    header { display: flex; justify-content: space-between; align-items: start; gap: .75rem; padding: 1.5rem 0 .75rem; }
+    h1 { margin: 0; font-size: clamp(1.45rem, 5vw, 2.2rem); }
+    #vehiculo { margin: .25rem 0 0; color: #c1ccdb; }
+    #mensajes { display: grid; gap: 1rem; margin: 1rem 0; }
+    article { max-width: 100%; padding: 1rem 1.15rem; background: #191f29; border: 1px solid #354050; border-radius: .85rem; overflow-wrap: anywhere; line-height: 1.55; }
+    article.usuario { justify-self: end; max-width: 88%; background: #1d3836; border-color: #3a625c; }
+    article p { margin: .45rem 0; }
+    article li { margin: .35rem 0; }
+    article a { color: #82e4c6; }
+    .imagenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+    figure { margin: .6rem 0; color: #bec9d8; }
+    figure img { width: 100%; max-height: 14rem; object-fit: contain; background: white; border-radius: .5rem; }
+    .anios { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+    footer { margin-top: auto; position: sticky; bottom: 0; padding: .7rem 0 1rem; background: #10141b; }
+    form { display: flex; gap: .65rem; align-items: end; }
+    textarea { flex: 1; min-width: 0; min-height: 3rem; padding: .75rem; border: 1px solid #566478; border-radius: .6rem; background: #171d26; color: inherit; resize: vertical; }
+    #estado { margin: .45rem 0 0; min-height: 1.3rem; color: #bec9d8; }
+    #estado.error { color: #ffb6ab; }
+    @media (max-width: 42rem) {
+      body { grid-template-columns: minmax(0, 1fr); }
+      aside { border-right: 0; border-bottom: 1px solid #303a4b; }
+      #chats { max-height: 8rem; overflow-y: auto; }
+      main { min-height: 75dvh; }
     }
   </style>
+  <script src="/chat.js" defer></script>
 </head>
 <body>
+  <aside aria-label="Conversaciones">
+    <button id="nuevo" type="button">Nuevo chat</button>
+    <h2>Conversaciones</h2>
+    <ul id="chats"></ul>
+  </aside>
   <main>
     <header>
-      <h1>Antonio Lobato</h1>
-      <p>Pregunta en inglés sobre tu coche o consulta el catálogo. Por ejemplo, «Lista los modelos de Audi».</p>
-    </header>
-    <form id="consulta">
-      <div id="coche">
-        <label>Marca<input name="marca" placeholder="Mazda" maxlength="80"></label>
-        <label>Modelo<input name="modelo" placeholder="CX-30" maxlength="80"></label>
-        <label>Año (opcional)<input name="anio" type="number" placeholder="2026" min="1900" max="2100"></label>
+      <div>
+        <h1>Antonio Lobato</h1>
+        <p id="vehiculo" hidden></p>
       </div>
-      <label for="pregunta">Pregunta</label>
-      <textarea id="pregunta" name="pregunta" placeholder="What does the TPMS monitor?" required maxlength="1000"></textarea>
-      <button id="enviar" type="submit">Enviar pregunta</button>
-    </form>
-    <p id="estado" role="status" aria-live="polite"></p>
-    <div id="elegir-anio" hidden>
-      <label>Años disponibles
-        <select id="anios"></select>
-      </label>
-    </div>
-    <section id="respuesta" hidden aria-labelledby="titulo-respuesta">
-      <h2 id="titulo-respuesta">Respuesta</h2>
-      <div id="texto" lang="en"></div>
-      <ol id="catalogo" hidden></ol>
-      <div id="imagenes" hidden></div>
-      <p id="consulta-manual" hidden>
-        <a id="manual-completo" target="_blank" rel="noopener">Abrir el manual completo</a>
-      </p>
-      <ul id="fuentes" aria-label="Fuentes consultadas"></ul>
-    </section>
+      <div>
+        <button id="cambiar" class="secundario" type="button" hidden>Cambiar coche</button>
+        <button id="borrar" class="secundario" type="button" hidden>Borrar chat</button>
+      </div>
+    </header>
+    <p id="inicio">Consulta un manual en inglés o escribe «Lístame los modelos de Audi».</p>
+    <section id="mensajes" aria-label="Mensajes" role="log"></section>
+    <footer>
+      <form id="formulario">
+        <textarea id="pregunta" aria-label="Mensaje" placeholder="Escribe tu mensaje" required maxlength="1000" rows="2"></textarea>
+        <button id="enviar" type="submit">Enviar</button>
+      </form>
+      <p id="estado" role="status"></p>
+    </footer>
   </main>
-
-  <script>
-    const formulario = document.querySelector("#consulta");
-    const boton = document.querySelector("#enviar");
-    const estado = document.querySelector("#estado");
-    const respuesta = document.querySelector("#respuesta");
-    const texto = document.querySelector("#texto");
-    const fuentes = document.querySelector("#fuentes");
-    const catalogo = document.querySelector("#catalogo");
-    const imagenes = document.querySelector("#imagenes");
-    const consultaManual = document.querySelector("#consulta-manual");
-    const manual = document.querySelector("#manual-completo");
-
-    function mostrarTexto(contenido) {
-      texto.replaceChildren();
-      let lista;
-      for (const linea of contenido.trim().split(/\n+/)) {
-        const paso = linea.match(/^\s*(?:(\d+)[.)]|[-•])\s+(.+)/);
-        if (!paso) {
-          lista = null;
-          const parrafo = document.createElement("p");
-          parrafo.textContent = linea;
-          texto.append(parrafo);
-          continue;
-        }
-        const tipo = paso[1] ? "ol" : "ul";
-        if (lista?.localName !== tipo) {
-          lista = document.createElement(tipo);
-          if (paso[1]) lista.start = Number(paso[1]);
-          texto.append(lista);
-        }
-        const elemento = document.createElement("li");
-        elemento.textContent = paso[2];
-        lista.append(elemento);
-      }
-    }
-    const elegirAnio = document.querySelector("#elegir-anio");
-    const anios = document.querySelector("#anios");
-
-    anios.addEventListener("change", () => {
-      if (anios.value) {
-        formulario.elements.anio.value = anios.value;
-        formulario.requestSubmit();
-      }
-    });
-
-    formulario.querySelector("#coche").addEventListener("input", () => {
-      elegirAnio.hidden = true;
-    });
-
-    formulario.addEventListener("submit", async (evento) => {
-      evento.preventDefault();
-      const campos = new FormData(formulario);
-      const pregunta = {
-        pregunta: campos.get("pregunta").trim(),
-        marca: campos.get("marca").trim(),
-        modelo: campos.get("modelo").trim(),
-        anio: campos.get("anio") ? Number(campos.get("anio")) : null,
-      };
-
-      const esCatalogo = /\b(?:l[ií]sta(?:me|r)?|mu[eé]strame|cat[aá]logo|list|rank|top)\b/i.test(pregunta.pregunta)
-        && /\b(?:coches|modelos|veh[ií]culos|cars|models|vehicles|potencia|caballos|bhp|horsepower|hp|potentes)\b/i.test(pregunta.pregunta);
-      if (!esCatalogo && (!pregunta.marca || !pregunta.modelo)) {
-        estado.textContent = "Indica la marca y el modelo para buscar en un manual.";
-        respuesta.hidden = true;
-        return;
-      }
-
-      estado.removeAttribute("data-error");
-      estado.textContent = esCatalogo ? "Consultando el catálogo…" : "Buscando en el manual…";
-      respuesta.hidden = true;
-      elegirAnio.hidden = true;
-      boton.disabled = true;
-
-      try {
-        catalogo.hidden = imagenes.hidden = consultaManual.hidden = fuentes.hidden = true;
-        if (esCatalogo) {
-          const parametros = new URLSearchParams({pregunta: pregunta.pregunta, marca: pregunta.marca});
-          const peticion = await fetch("/catalogo?" + parametros);
-          if (!peticion.ok) throw new Error("No se pudo consultar el catálogo.");
-          const datos = await peticion.json();
-          texto.lang = "es";
-          mostrarTexto(datos.mensaje);
-          catalogo.replaceChildren();
-          for (const coche of datos.coches) {
-            const elemento = document.createElement("li");
-            elemento.textContent = coche.marca + " " + coche.modelo
-              + (coche.potencia === null ? "" : " · " + coche.potencia + " bhp");
-            catalogo.append(elemento);
-          }
-          catalogo.hidden = !datos.coches.length;
-          respuesta.hidden = false;
-          estado.textContent = "";
-          return;
-        }
-        const peticion = await fetch("/preguntas", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(pregunta),
-        });
-        const datos = await peticion.json();
-        if (!peticion.ok) {
-          throw new Error(typeof datos.detail === "string" ? datos.detail : "Revisa los datos del coche y la pregunta.");
-        }
-
-        if (datos.estado === "elegir_anio") {
-          if (formulario.elements.marca.value.trim() !== pregunta.marca ||
-              formulario.elements.modelo.value.trim() !== pregunta.modelo ||
-              formulario.elements.anio.value) {
-            estado.textContent = "";
-            return;
-          }
-          anios.replaceChildren(new Option("Selecciona el año", ""));
-          for (const anio of datos.anios) {
-            anios.add(new Option(String(anio), String(anio)));
-          }
-          estado.textContent = "Hay manuales de varios años para ese coche.";
-          elegirAnio.hidden = false;
-          anios.focus();
-          return;
-        }
-
-        if (datos.estado === "sin_manual") {
-          estado.textContent = pregunta.anio === null
-            ? "No hay manuales para ese coche."
-            : "No hay manuales para ese coche y año.";
-          return;
-        }
-
-        const sinEvidencia = datos.estado === "sin_evidencia";
-        texto.lang = sinEvidencia ? "es" : "en";
-        mostrarTexto(sinEvidencia
-          ? "Encontré páginas del manual, pero no encontré en ellas una respuesta a tu pregunta."
-          : datos.respuesta);
-        consultaManual.hidden = !sinEvidencia || !datos.manual_url;
-        if (!consultaManual.hidden) {
-          manual.href = datos.manual_url;
-        }
-        fuentes.replaceChildren();
-        imagenes.replaceChildren();
-        const vistas = new Set();
-        for (const fuente of datos.fuentes) {
-          const elemento = document.createElement("li");
-          const etiqueta = fuente.manual + " · página " + fuente.pagina + " del PDF";
-          if (fuente.url) {
-            const enlace = document.createElement("a");
-            enlace.href = fuente.url;
-            enlace.textContent = etiqueta;
-            enlace.target = "_blank";
-            enlace.rel = "noopener";
-            elemento.append(enlace);
-          } else {
-            elemento.textContent = etiqueta;
-          }
-          fuentes.append(elemento);
-          for (const url of fuente.imagenes || []) {
-            if (vistas.has(url) || vistas.size >= 3) continue;
-            vistas.add(url);
-            const figura = document.createElement("figure");
-            const imagen = document.createElement("img");
-            imagen.src = url;
-            imagen.alt = "Imagen del manual, página " + fuente.pagina;
-            imagen.loading = "lazy";
-            const pie = document.createElement("figcaption");
-            pie.textContent = "Página " + fuente.pagina + " del manual";
-            figura.append(imagen, pie);
-            imagen.addEventListener("error", () => figura.remove());
-            imagenes.append(figura);
-          }
-        }
-        fuentes.hidden = datos.fuentes.length === 0;
-        imagenes.hidden = !vistas.size;
-        respuesta.hidden = false;
-        estado.textContent = pregunta.anio === null ? `Manual del año ${datos.anio}.` : "";
-      } catch (error) {
-        estado.setAttribute("data-error", "");
-        estado.textContent = error instanceof TypeError ? "No se pudo conectar con la API." : error.message;
-      } finally {
-        boton.disabled = false;
-      }
-    });
-  </script>
 </body>
 </html>
