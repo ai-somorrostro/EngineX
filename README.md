@@ -230,3 +230,29 @@ para redactar con texto.
 python -m rag.evaluar_respuestas --pagina-completa --modelo-local qwen2.5vl:7b
 python -m rag.evaluar_respuestas --pagina-completa --modelo-local qwen2.5:3b
 ```
+
+## API e historial
+
+Levanta la API desde el clúster:
+
+```sh
+python -m uvicorn rag.api:app --host 127.0.0.1 --port 8000
+```
+
+| Petición | Qué devuelve |
+| --- | --- |
+| `POST /preguntas` | Respuesta en inglés, manual y página, o un aviso si falta evidencia. |
+| `GET /historial?limite=10` | Las últimas diez consultas, de la más reciente a la más antigua. |
+| `GET /docs` | Página para probar la API desde el navegador. |
+
+El cuerpo de `POST /preguntas` lleva la pregunta y los datos del coche:
+
+```json
+{"pregunta":"What does the TPMS monitor?", "marca":"Mazda", "modelo":"CX-30", "anio":2026}
+```
+
+El historial se guarda en Elasticsearch. Puedes cambiar el servidor con
+`ELASTIC_URL`, el índice de manuales con `ELASTIC_INDEX` y el de historial
+con `ELASTIC_HISTORY_INDEX`. Si el clúster requiere autenticación, usa
+`ELASTIC_API_KEY` con permisos de lectura en los manuales y de lectura y
+escritura en el historial.

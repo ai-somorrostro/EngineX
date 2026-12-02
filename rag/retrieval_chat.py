@@ -130,9 +130,9 @@ def construir_contexto(documentos, mostrar_puntuacion=False):
 SIN_EVIDENCIA = "I couldn't find the answer in the retrieved pages of this manual."
 
 
-def generar_respuesta(pregunta, documentos, modelo):
+def responder_con_fuentes(pregunta, documentos, modelo):
     if not documentos:
-        return SIN_EVIDENCIA
+        return SIN_EVIDENCIA, []
 
     esquema = {
         "type": "object",
@@ -161,12 +161,20 @@ def generar_respuesta(pregunta, documentos, modelo):
     texto = datos["respuesta"].strip()
     fuentes = list(dict.fromkeys(datos["fuentes"]))
     if not texto or not fuentes or any(not 1 <= i <= len(documentos) for i in fuentes):
-        return SIN_EVIDENCIA
+        return SIN_EVIDENCIA, []
     referencias = [
-        f"- {documentos[i - 1]['manual']} · PDF page {documentos[i - 1]['page']}"
+        {"manual": documentos[i - 1]["manual"], "pagina": documentos[i - 1]["page"]}
         for i in fuentes
     ]
-    return texto + "\n\nSources:\n" + "\n".join(referencias)
+    return texto, referencias
+
+
+def generar_respuesta(pregunta, documentos, modelo):
+    texto, referencias = responder_con_fuentes(pregunta, documentos, modelo)
+    if not referencias:
+        return texto
+    fuentes = "\n".join(f"- {doc['manual']} · PDF page {doc['pagina']}" for doc in referencias)
+    return texto + "\n\nSources:\n" + fuentes
 
 
 def elegir_herramienta(pregunta):

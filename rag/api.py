@@ -1,0 +1,107 @@
+import os
+from datetime import datetime, timezone
+from threading import Lock
+from typing import Annotated, Literal
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+
+from fastapi import FastAPI, HTTPException, Query
+from ollama import ResponseError
+from pydantic import BaseModel, Field, StringConstraints
+
+from embeddings.embedder import LocalEmbedder
+from rag.indexar_manuales import peticion
+from rag.retrieval_chat import ampliar_contexto, recuperar_documentos, responder_con_fuentes
+
+app = FastAPI(title="Antonio Lobato")
+_embedder = None
+_lock = Lock()
+
+Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class Pregunta(BaseModel):
+    pregunta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    marca: Texto
+    modelo: Texto
+    anio: int = Field(ge=1900, le=2100)
+
+
+class Fuente(BaseModel):
+    manual: str
+    pagina: int
+
+
+class Respuesta(Pregunta):
+    respuesta: str
+    fuentes: list[Fuente]
+    estado: Literal["respondida", "sin_evidencia", "sin_manual"]
+    fecha: datetime
+
+
+class EntradaHistorial(Respuesta):
+    id: str
+
+
+def obtener_embedder():
+    global _embedder
+    with _lock:
+        if _embedder is None:
+            _embedder = LocalEmbedder()
+    return _embedder
+
+
+def url_elasticsearch():
+    return os.getenv("ELASTIC_URL", "http://127.0.0.1:9201").rstrip("/")
+
+
+def url_historial():
+    indice = os.getenv("ELASTIC_HISTORY_INDEX", "enginex-historial")
+    return f"{url_elasticsearch()}/{quote(indice, safe='')}"
+
+
+@app.post("/preguntas", response_model=EntradaHistorial, status_code=201)
+def preguntar(datos: Pregunta):
+    modelo = "-".join(datos.modelo.lower().split())
+    marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
+    url = url_elasticsearch()
+    indice = os.getenv("ELASTIC_INDEX", "enginex-manuales")
+    try:
+        documentos = recuperar_documentos(
+            datos.pregunta, marca, modelo, datos.anio, obtener_embedder(), url, indice,
+        )
+        documentos = ampliar_contexto(documentos, url, indice)
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
+
+    try:
+        texto, fuentes = responder_con_fuentes(
+            datos.pregunta, documentos, os.getenv("OLLAMA_MODEL", "qwen2.5vl:7b"),
+        )
+    except (ResponseError, OSError, TimeoutError, ValueError) as error:
+        raise HTTPException(503, "No se pudo consultar el modelo local.") from error
+    estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
+    respuesta = Respuesta(
+        **datos.model_dump(), respuesta=texto, fuentes=fuentes, estado=estado,
+        fecha=datetime.now(timezone.utc),
+    )
+    try:
+        guardado = peticion(f"{url_historial()}/_doc?refresh=wait_for", "POST", respuesta.model_dump(mode="json"))
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo guardar la consulta en el historial.") from error
+    return EntradaHistorial(id=guardado["_id"], **respuesta.model_dump())
+
+
+@app.get("/historial", response_model=list[EntradaHistorial])
+def consultar_historial(limite: Annotated[int, Query(ge=1, le=100)] = 20):
+    try:
+        datos = peticion(f"{url_historial()}/_search", "POST", {
+            "size": limite, "sort": [{"fecha": "desc"}],
+        })
+    except HTTPError as error:
+        if error.code == 404:
+            return []
+        raise HTTPException(503, "No se pudo leer el historial.") from error
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo conectar al historial.") from error
+    return [EntradaHistorial(id=item["_id"], **item["_source"]) for item in datos["hits"]["hits"]]
