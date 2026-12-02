@@ -210,6 +210,9 @@ páginas recuperadas no explicaban el procedimiento.
 
 ## Prueba de respuestas y fuentes
 
+Consulta los resultados de Mazda y Audi, los tiempos de la demo y las
+limitaciones en la [evaluación del asistente](docs/evaluacion-asistente.md).
+
 ```sh
 python -m rag.evaluar_respuestas
 ```
