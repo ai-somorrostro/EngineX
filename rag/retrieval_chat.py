@@ -50,13 +50,32 @@ def recuperar_documentos(pregunta, marca, modelo, anio, embedder, url, indice, k
             "params": {"vector": vector},
         },
     }}})
-    if not hibrida:
-        return semanticos
+    pregunta_normalizada = pregunta.lower().strip()
+    es_definicion_de_crucero = (
+        pregunta_normalizada.startswith(("what does", "what is", "what's"))
+        and "cruise control" in pregunta_normalizada
+        and "adaptive" not in pregunta_normalizada
+        and "speed limiter" not in pregunta_normalizada
+    )
+    if es_definicion_de_crucero:
+        definicion = buscar(url, indice, {**consulta, "size": 1, "query": {"bool": {
+            "filter": filtros,
+            "must": [{"match_phrase": {"text": "cruise control system"}}],
+        }}})
+    else:
+        definicion = []
 
-    palabras = buscar(url, indice, {**consulta, "query": {"bool": {
-        "filter": filtros, "must": [{"match": {"text": pregunta}}],
-    }}})
-    return combinar_resultados(semanticos, palabras, k)
+    if not hibrida:
+        resultados = semanticos
+    else:
+        palabras = buscar(url, indice, {**consulta, "query": {"bool": {
+            "filter": filtros, "must": [{"match": {"text": pregunta}}],
+        }}})
+        resultados = combinar_resultados(semanticos, palabras, k)
+    paginas = {}
+    for doc in definicion + resultados:
+        paginas.setdefault((doc["manual"], doc["page"]), doc)
+    return list(paginas.values())[:k]
 
 
 def ampliar_contexto(documentos, url, indice):
