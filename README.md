@@ -121,3 +121,21 @@ trabajo y los Markdown están en otra carpeta, pasa su ruta al cargador
 con `--markdown-dir`. Puedes indicar otro servidor
 con `--url` y otro índice con `--index`. Si el servidor pide una API key,
 ponla en `ELASTIC_API_KEY`.
+
+## Respuestas con el modelo local
+
+La terminal sigue el orden de la práctica de RAG. Busca páginas en
+Elasticsearch, prepara el contexto y usa Qwen mediante Ollama para redactar
+una respuesta en inglés. Cada fuente indica el manual y la página del PDF.
+Si los fragmentos recuperados solo hablan del tema, avisa de que falta
+información para responder.
+
+```sh
+python -m rag.retrieval_chat --url http://127.0.0.1:9201 --index enginex-manuales
+```
+
+Por defecto usa el modelo local `qwen2.5vl:7b` con texto. Usa
+`--solo-fragmentos` para ver qué recuperó el buscador antes de generar la
+respuesta. En la prueba con el Mazda CX-30 de 2026, el TPMS se explicó
+citando la página 219. Para el cambio de frenos, el programa indicó que las
+páginas recuperadas no explicaban el procedimiento.
