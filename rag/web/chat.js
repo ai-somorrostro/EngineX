@@ -119,7 +119,6 @@ function mostrarMensaje(mensaje, activo) {
 
 function mostrarChat() {
   panel.replaceChildren(...chat.mensajes.map((m, i) => mostrarMensaje(m, i === chat.mensajes.length - 1)));
-  porId("inicio").hidden = chat.mensajes.length > 0;
   porId("borrar").hidden = !chat.revision;
   porId("cambiar").hidden = !chat.coche.marca;
   const vehiculo = [chat.coche.marca, chat.coche.modelo, chat.coche.anio].filter(Boolean).join(" · ");
@@ -281,7 +280,6 @@ function enviar(texto) {
     siguiente.titulo ||= texto.slice(0, 80);
     siguiente.mensajes.push({rol: "usuario", texto});
     panel.append(mostrarMensaje({rol: "usuario", texto}));
-    porId("inicio").hidden = true;
     try {
       siguiente.mensajes.push({rol: "asistente", ...await contestar(siguiente, texto)});
       await guardar(siguiente);
