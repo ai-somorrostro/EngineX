@@ -354,3 +354,7 @@ La pantalla vive en `rag/web/index.html`. Al enviar el formulario,
 JavaScript manda los cuatro campos a `POST /preguntas` y muestra la
 respuesta y la página cuando hay una fuente. La API sigue guardando cada
 consulta en el historial.
+
+Si el PDF está disponible en `data/docs`, puedes pulsar la fuente para
+abrir el manual en la página citada. Si los PDF están en otra carpeta,
+indica su ruta con `MANUALES_DIR` al arrancar la API.

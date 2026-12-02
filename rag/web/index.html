@@ -27,6 +27,7 @@
     #estado { color: #bec9d8; min-height: 1.55rem; }
     #estado[data-error] { color: #ffb6ab; }
     #texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #fuentes a { color: #82e4c6; }
     #fuentes { color: #bec9d8; padding-left: 1.3rem; margin-bottom: 0; overflow-wrap: anywhere; }
     @media (max-width: 32rem) {
       main { margin-top: 2rem; }
@@ -92,16 +93,31 @@
           throw new Error(typeof datos.detail === "string" ? datos.detail : "Revisa los datos del coche y la pregunta.");
         }
 
+        if (datos.estado === "sin_manual") {
+          estado.textContent = "No hay manuales para ese coche y año.";
+          return;
+        }
+
         texto.textContent = datos.respuesta;
         fuentes.replaceChildren();
         for (const fuente of datos.fuentes) {
           const elemento = document.createElement("li");
-          elemento.textContent = fuente.manual + " · página " + fuente.pagina + " del PDF";
+          const etiqueta = fuente.manual + " · página " + fuente.pagina + " del PDF";
+          if (fuente.url) {
+            const enlace = document.createElement("a");
+            enlace.href = fuente.url;
+            enlace.textContent = etiqueta;
+            enlace.target = "_blank";
+            enlace.rel = "noopener";
+            elemento.append(enlace);
+          } else {
+            elemento.textContent = etiqueta;
+          }
           fuentes.append(elemento);
         }
         fuentes.hidden = datos.fuentes.length === 0;
         respuesta.hidden = false;
-        estado.textContent = datos.estado === "sin_manual" ? "No hay manuales para ese coche y año." : "";
+        estado.textContent = "";
       } catch (error) {
         estado.setAttribute("data-error", "");
         estado.textContent = error instanceof TypeError ? "No se pudo conectar con la API." : error.message;
