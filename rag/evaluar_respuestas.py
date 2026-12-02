@@ -1,7 +1,7 @@
 import argparse
 
 from embeddings.embedder import LocalEmbedder
-from rag.retrieval_chat import SIN_EVIDENCIA, generar_respuesta, recuperar_documentos
+from rag.retrieval_chat import SIN_EVIDENCIA, ampliar_contexto, generar_respuesta, recuperar_documentos
 
 # Pregunta, marca, modelo, año y página esperada. None indica falta de evidencia.
 PREGUNTAS = [
@@ -21,16 +21,20 @@ def main():
     parser.add_argument("--url", default="http://127.0.0.1:9201")
     parser.add_argument("--index", default="enginex-manuales")
     parser.add_argument("--modelo-local", default="qwen2.5vl:7b")
+    parser.add_argument("--hibrida", action="store_true")
+    parser.add_argument("--pagina-completa", action="store_true")
     args = parser.parse_args()
     embedder = LocalEmbedder()
     paginas_encontradas = citas = sin_evidencia = con_respuesta = sin_respuesta = no_indexados = 0
 
     for pregunta, marca, modelo, anio, pagina in PREGUNTAS:
-        documentos = recuperar_documentos(pregunta, marca, modelo, anio, embedder, args.url, args.index)
+        documentos = recuperar_documentos(pregunta, marca, modelo, anio, embedder, args.url, args.index, hibrida=args.hibrida)
         if not documentos:
             no_indexados += 1
             print(f"\n{pregunta}\nSin fragmentos para el coche indicado.", flush=True)
             continue
+        if args.pagina_completa:
+            documentos = ampliar_contexto(documentos, args.url, args.index)
         respuesta = generar_respuesta(pregunta, documentos, args.modelo_local)
         paginas = [doc["page"] for doc in documentos]
         print(f"\n{pregunta}\nPáginas recuperadas: {paginas}", flush=True)
