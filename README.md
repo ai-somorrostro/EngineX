@@ -7,13 +7,13 @@ manual. Si el PDF está disponible, el enlace abre la página citada.
 ## Cómo funciona
 
 ```mermaid
-flowchart LR
-    A["Manuales PDF"] --> B["Fragmentos en Markdown"]
-    B --> C["MiniLM y Elasticsearch"]
-    D["Pregunta y vehículo"] --> C
-    C --> E["Páginas relevantes"]
-    E --> F["Qwen 3.8 de 27B"]
-    F --> G["Respuesta y enlaces al PDF"]
+flowchart TD
+    A["Pregunta en castellano"] --> B{"¿Es una consulta de catálogo?"}
+    B -->|Sí| C["Lista de modelos"]
+    B -->|No| D["Pide marca, modelo y año si faltan"]
+    D --> E["Qwen traduce la consulta al inglés"]
+    E --> F["MiniLM y Elasticsearch buscan en el manual del coche"]
+    F --> G["Qwen responde en castellano con citas e imágenes disponibles"]
 ```
 
 - **Documentos.** Los PDF van en `data/docs/<marca>/` y los CSV en
@@ -23,12 +23,12 @@ flowchart LR
 - **Imágenes.** Se guardan en `data/images/<marca>/<modelo>/`. El proceso guarda
   una sola copia de cada imagen repetida dentro del mismo modelo y conserva las
   referencias desde las páginas donde aparece. Puedes verlas al abrir el PDF.
-- **Búsqueda.** Qwen traduce la consulta al inglés y MiniLM la convierte en un vector. Elasticsearch filtra
-  por marca, modelo y año, ordena páginas por similitud y agrupa los fragmentos
-  de la misma página. El índice del chat se construye con el texto de los PDF.
-- **Respuesta.** Qwen recibe la pregunta y los fragmentos de texto y responde en castellano. Usa más
-  contexto de la primera página recuperada y cita las páginas que respaldan
-  la respuesta. Si los fragmentos no explican lo que se pregunta, muestra un aviso.
+- **Búsqueda.** Qwen 3.8 de 27B prepara la pregunta en inglés. MiniLM la
+  convierte en un vector y Elasticsearch recupera páginas del manual filtrando
+  por marca, modelo y año.
+- **Respuesta.** Qwen lee los fragmentos originales y redacta directamente en
+  castellano conservando las citas. Si las páginas consultadas no dan para
+  responder, el chat muestra un aviso.
 - **Interfaz.** Escribe primero tu pregunta. Para consultar un manual, el
   chat pide marca, modelo y año y recuerda el coche durante la conversación.
   Con «sin año» puedes ver los años disponibles.
@@ -45,10 +45,13 @@ flowchart LR
 
 ## Probar la demo
 
-En VS Code conectado por SSH, reenvía el puerto **8000** y abre
-[Antonio Lobato](http://127.0.0.1:8000/). Prueba con **Mazda · CX-30 · 2026** y
-la pregunta `¿Qué supervisa el TPMS?`. La respuesta debe citar la página
-**219**.
+Reenvía el puerto **8000** en VS Code por SSH y abre
+[Antonio Lobato](http://127.0.0.1:8000/).
+
+- Escribe **«Lístame los modelos de Audi»** para ver el catálogo directamente.
+- Pregunta **«¿Qué supervisa el TPMS?»**. Cuando el chat te pida el coche,
+  responde **«Mazda CX-30 de 2026»**. Verás la respuesta en castellano, la cita y
+  una imagen de la página **219**. Puedes seguir con **«¿Y cuándo me avisa?»**.
 
 ## Modelos y resultados
 
