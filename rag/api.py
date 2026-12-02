@@ -32,6 +32,7 @@ class Pregunta(BaseModel):
 class Fuente(BaseModel):
     manual: str
     pagina: int
+    url: str | None = None
 
 
 class Respuesta(Pregunta):
@@ -62,6 +63,32 @@ def url_historial():
     return f"{url_elasticsearch()}/{quote(indice, safe='')}"
 
 
+def archivo_manual(ruta):
+    raiz = Path(os.getenv("MANUALES_DIR", Path(__file__).resolve().parent.parent / "data/docs")).resolve()
+    ruta = Path(ruta)
+    if len(ruta.parts) != 2 or ruta.suffix.lower() != ".pdf":
+        return None
+    archivo = (raiz / ruta).resolve()
+    if archivo.is_relative_to(raiz) and archivo.is_file():
+        return archivo
+    return None
+
+
+def enlace_manual(manual, pagina):
+    ruta = Path(manual).with_suffix(".pdf")
+    if archivo_manual(ruta):
+        return f"/manuales/{quote(ruta.as_posix())}#page={pagina}"
+    return None
+
+
+@app.get("/manuales/{marca}/{nombre}", include_in_schema=False)
+def abrir_manual(marca: str, nombre: str):
+    archivo = archivo_manual(f"{marca}/{nombre}")
+    if archivo is None:
+        raise HTTPException(404, "Ese manual no está disponible.")
+    return FileResponse(archivo, media_type="application/pdf")
+
+
 @app.post("/preguntas", response_model=EntradaHistorial, status_code=201)
 def preguntar(datos: Pregunta):
     modelo = "-".join(datos.modelo.lower().split())
@@ -82,6 +109,8 @@ def preguntar(datos: Pregunta):
         )
     except (ResponseError, OSError, TimeoutError, ValueError) as error:
         raise HTTPException(503, "No se pudo consultar el modelo local.") from error
+    for fuente in fuentes:
+        fuente["url"] = enlace_manual(fuente["manual"], fuente["pagina"])
     estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
     respuesta = Respuesta(
         **datos.model_dump(), respuesta=texto, fuentes=fuentes, estado=estado,
