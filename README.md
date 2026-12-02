@@ -183,3 +183,15 @@ prioridad a la expresión «cruise control system» que usa el manual.
 Comprobamos que el Audi A3 cita la página 170 para el control normal y la
 174 para el adaptativo. Con ese ajuste, las ocho preguntas de evaluación
 dieron seis citas esperadas y dos avisos de falta de evidencia.
+
+### Qué coches hay en el índice
+
+```sh
+python -m rag.retrieval_chat --url http://127.0.0.1:9201 --listar-coches
+python -m rag.retrieval_chat --url http://127.0.0.1:9201 --listar-coches audi
+```
+
+El catálogo agrupa los fragmentos por marca, modelo y año. Si añades
+`--solo-fragmentos` al comando de búsqueda, verás el manual, la página y
+la puntuación con la que se ordenó cada resultado. Esa puntuación sirve
+para ordenar los resultados y su escala depende del tipo de búsqueda.
