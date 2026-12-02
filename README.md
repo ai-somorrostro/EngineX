@@ -139,3 +139,23 @@ Por defecto usa el modelo local `qwen2.5vl:7b` con texto. Usa
 respuesta. En la prueba con el Mazda CX-30 de 2026, el TPMS se explicó
 citando la página 219. Para el cambio de frenos, el programa indicó que las
 páginas recuperadas no explicaban el procedimiento.
+
+## Prueba de respuestas y fuentes
+
+```sh
+python -m rag.evaluar_respuestas
+```
+
+La prueba usa el índice compartido `enginex-manuales` y muestra las páginas
+recuperadas, las citas y los casos sin respuesta. Así podemos ver si el fallo
+está en los manuales disponibles, en la búsqueda o en la respuesta.
+
+| Comprobación | Resultado |
+| --- | ---: |
+| Recuperó y citó la página esperada en las preguntas con evidencia disponible | 3/3 |
+| Reconoció la falta de evidencia tras recuperar fragmentos | 2/2 |
+| Consultas de Audi sin fragmentos en el índice compartido | 3/8 casos totales |
+
+Las tres citas fueron de Mazda. La respuesta sobre el volante calefactable
+citó la página correcta, pero explicó el modo automático y dejó fuera el
+encendido manual. Por eso revisamos también el contenido de cada respuesta.
