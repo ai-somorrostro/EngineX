@@ -10,14 +10,35 @@ from ollama import Client, ResponseError
 from embeddings.embedder import LocalEmbedder
 
 
-def buscar(url, indice, consulta):
+def consultar_elasticsearch(url, indice, consulta):
     headers = {"Content-Type": "application/json"}
     if clave := os.getenv("ELASTIC_API_KEY"):
         headers["Authorization"] = f"ApiKey {clave}"
     direccion = f"{url.rstrip('/')}/{quote(indice, safe='')}/_search"
     peticion = Request(direccion, json.dumps(consulta).encode(), headers, method="POST")
     with urlopen(peticion, timeout=30) as respuesta:
-        return [hit["_source"] for hit in json.load(respuesta)["hits"]["hits"]]
+        return json.load(respuesta)
+
+
+def buscar(url, indice, consulta):
+    datos = consultar_elasticsearch(url, indice, consulta)
+    return [{**hit["_source"], "puntuacion": hit.get("_score")} for hit in datos["hits"]["hits"]]
+
+
+def listar_coches(url, indice, marca=None):
+    """Agrupa los fragmentos por marca, modelo y año."""
+    campos = ("make", "model", "year")
+    grupos = {"size": 200, "sources": [{campo: {"terms": {"field": campo}}} for campo in campos]}
+    consulta = {"size": 0, "aggs": {"coches": {"composite": grupos}}}
+    if marca:
+        consulta["query"] = {"term": {"make": marca.strip().lower()}}
+    while True:
+        datos = consultar_elasticsearch(url, indice, consulta)["aggregations"]["coches"]
+        for grupo in datos["buckets"]:
+            yield grupo["key"], grupo["doc_count"]
+        if not datos.get("after_key") or not datos["buckets"]:
+            break
+        grupos["after"] = datos["after_key"]
 
 
 def combinar_resultados(semanticos, palabras, k):
@@ -29,7 +50,7 @@ def combinar_resultados(semanticos, palabras, k):
             puntuaciones[clave] = puntuaciones.get(clave, 0) + 1 / (60 + puesto)
             paginas.setdefault(clave, doc)
     orden = sorted(puntuaciones, key=puntuaciones.get, reverse=True)
-    return [paginas[clave] for clave in orden[:k]]
+    return [{**paginas[clave], "puntuacion": puntuaciones[clave]} for clave in orden[:k]]
 
 
 def recuperar_documentos(pregunta, marca, modelo, anio, embedder, url, indice, k=5, hibrida=False):
@@ -94,11 +115,14 @@ def ampliar_contexto(documentos, url, indice):
     return [{**primero, "text": "\n".join(textos)[:3500]}, *documentos[1:]]
 
 
-def construir_contexto(documentos):
-    return "\n\n".join(
-        f"[{i}] {doc['manual']} · PDF page {doc['page']}\n{doc['text']}"
-        for i, doc in enumerate(documentos, 1)
-    )
+def construir_contexto(documentos, mostrar_puntuacion=False):
+    partes = []
+    for i, doc in enumerate(documentos, 1):
+        fuente = f"[{i}] {doc['manual']} · PDF page {doc['page']}"
+        if mostrar_puntuacion and doc.get("puntuacion") is not None:
+            fuente += f" · puntuación {doc['puntuacion']:.3f}"
+        partes.append(f"{fuente}\n{doc['text']}")
+    return "\n\n".join(partes)
 
 
 SIN_EVIDENCIA = "I couldn't find the answer in the retrieved pages of this manual."
@@ -154,7 +178,20 @@ def main():
         "--pagina-completa", action=argparse.BooleanOptionalAction, default=True,
         help="Añade contexto de la primera página al redactar la respuesta.",
     )
+    parser.add_argument("--listar-coches", nargs="?", const="", metavar="MARCA",
+                        help="Muestra modelos y años del índice. Puedes indicar una marca.")
     args = parser.parse_args()
+    if args.listar_coches is not None:
+        try:
+            coches = list(listar_coches(args.url, args.index, args.listar_coches))
+        except (URLError, TimeoutError) as error:
+            print(f"No se pudo consultar el catálogo de Elasticsearch: {error}")
+            return 1
+        for coche, total in coches:
+            print(f"{coche['make']} {coche['model']} {coche['year']}: {total} fragmentos")
+        if not coches:
+            print("No hay manuales para esa marca.")
+        return 0
     embedder = None
 
     try:
@@ -185,7 +222,7 @@ def main():
                 print(f"No se pudo conectar a Elasticsearch en {args.url}. Comprueba que esté arrancado.")
                 return 1
             if args.solo_fragmentos:
-                print(construir_contexto(documentos) or SIN_EVIDENCIA)
+                print(construir_contexto(documentos, mostrar_puntuacion=True) or SIN_EVIDENCIA)
                 continue
             try:
                 print(generar_respuesta(pregunta, documentos, args.modelo_local))
