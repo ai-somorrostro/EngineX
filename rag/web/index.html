@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antonio Lobato · EngineX</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10141b; color: #eef2f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100% - 2rem, 46rem); margin: 4rem auto; }
+    header { margin-bottom: 2rem; }
+    h1 { margin: 0 0 .45rem; font-size: clamp(2.1rem, 7vw, 3.4rem); line-height: 1.05; }
+    h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+    p { line-height: 1.55; }
+    header p { margin: 0; color: #bec9d8; }
+    form, #respuesta { padding: clamp(1rem, 4vw, 1.7rem); background: #191f29; border: 1px solid #354050; border-radius: 1rem; }
+    #coche { display: grid; grid-template-columns: 1fr 1fr 7rem; gap: .8rem; }
+    label { display: grid; gap: .4rem; font-weight: 600; }
+    label[for="pregunta"] { margin-top: 1rem; }
+    input, textarea, button { font: inherit; }
+    input, textarea { width: 100%; padding: .65rem .75rem; border: 1px solid #556478; border-radius: .55rem; background: #10141b; color: inherit; }
+    textarea { min-height: 6rem; resize: vertical; }
+    :focus-visible { outline: 2px solid #66dbb7; outline-offset: 3px; }
+    button { margin-top: 1rem; padding: .65rem 1rem; border: 0; border-radius: .55rem; background: #6de1be; color: #101b17; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #estado { color: #bec9d8; min-height: 1.55rem; }
+    #estado[data-error] { color: #ffb6ab; }
+    #texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #fuentes { color: #bec9d8; padding-left: 1.3rem; margin-bottom: 0; overflow-wrap: anywhere; }
+    @media (max-width: 32rem) {
+      main { margin-top: 2rem; }
+      #coche { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Antonio Lobato</h1>
+      <p>Consulta el manual de tu coche. Escribe la pregunta en inglés.</p>
+    </header>
+    <form id="consulta">
+      <div id="coche">
+        <label>Marca<input name="marca" placeholder="Mazda" required maxlength="80"></label>
+        <label>Modelo<input name="modelo" placeholder="CX-30" required maxlength="80"></label>
+        <label>Año<input name="anio" type="number" placeholder="2026" min="1900" max="2100" required></label>
+      </div>
+      <label for="pregunta">Pregunta</label>
+      <textarea id="pregunta" name="pregunta" placeholder="What does the TPMS monitor?" required maxlength="1000"></textarea>
+      <button id="enviar" type="submit">Enviar pregunta</button>
+    </form>
+    <p id="estado" role="status" aria-live="polite"></p>
+    <section id="respuesta" hidden aria-labelledby="titulo-respuesta">
+      <h2 id="titulo-respuesta">Respuesta</h2>
+      <p id="texto" lang="en"></p>
+      <ul id="fuentes" aria-label="Fuentes consultadas"></ul>
+    </section>
+  </main>
+
+  <script>
+    const formulario = document.querySelector("#consulta");
+    const boton = document.querySelector("#enviar");
+    const estado = document.querySelector("#estado");
+    const respuesta = document.querySelector("#respuesta");
+    const texto = document.querySelector("#texto");
+    const fuentes = document.querySelector("#fuentes");
+
+    formulario.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      const campos = new FormData(formulario);
+      const pregunta = {
+        pregunta: campos.get("pregunta").trim(),
+        marca: campos.get("marca").trim(),
+        modelo: campos.get("modelo").trim(),
+        anio: Number(campos.get("anio")),
+      };
+
+      estado.removeAttribute("data-error");
+      estado.textContent = "Buscando en el manual…";
+      respuesta.hidden = true;
+      boton.disabled = true;
+
+      try {
+        const peticion = await fetch("/preguntas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(pregunta),
+        });
+        const datos = await peticion.json();
+        if (!peticion.ok) {
+          throw new Error(typeof datos.detail === "string" ? datos.detail : "Revisa los datos del coche y la pregunta.");
+        }
+
+        texto.textContent = datos.respuesta;
+        fuentes.replaceChildren();
+        for (const fuente of datos.fuentes) {
+          const elemento = document.createElement("li");
+          elemento.textContent = fuente.manual + " · página " + fuente.pagina + " del PDF";
+          fuentes.append(elemento);
+        }
+        fuentes.hidden = datos.fuentes.length === 0;
+        respuesta.hidden = false;
+        estado.textContent = datos.estado === "sin_manual" ? "No hay manuales para ese coche y año." : "";
+      } catch (error) {
+        estado.setAttribute("data-error", "");
+        estado.textContent = error instanceof TypeError ? "No se pudo conectar con la API." : error.message;
+      } finally {
+        boton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

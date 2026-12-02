@@ -275,3 +275,14 @@ curl -fsS 'http://127.0.0.1:8000/historial?limite=1'
 ```
 
 El `id` de la pregunta debe coincidir con el de la entrada del historial.
+
+### Pantalla de chat
+
+Con Uvicorn en marcha, abre `http://127.0.0.1:8000/`. Si trabajas por
+SSH, reenvía el puerto 8000 en el editor. Rellena el coche y escribe la
+pregunta en inglés.
+
+La pantalla vive en `rag/web/index.html`. Al enviar el formulario,
+JavaScript manda los cuatro campos a `POST /preguntas` y muestra la
+respuesta y la página cuando hay una fuente. La API sigue guardando cada
+consulta en el historial.
