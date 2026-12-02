@@ -44,6 +44,7 @@ class Fuente(BaseModel):
 class Respuesta(Pregunta):
     respuesta: str
     fuentes: list[Fuente]
+    manual_url: str | None = None
     estado: Literal["respondida", "sin_evidencia", "sin_manual"]
     fecha: datetime
 
@@ -80,10 +81,11 @@ def archivo_manual(ruta):
     return None
 
 
-def enlace_manual(manual, pagina):
+def enlace_manual(manual, pagina=None):
     ruta = Path(manual).with_suffix(".pdf")
     if archivo_manual(ruta):
-        return f"/manuales/{quote(ruta.as_posix())}#page={pagina}"
+        url = f"/manuales/{quote(ruta.as_posix())}"
+        return f"{url}#page={pagina}" if pagina is not None else url
     return None
 
 
@@ -132,6 +134,7 @@ def preguntar(datos: Pregunta):
     estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
     respuesta = Respuesta(
         **datos.model_dump(), respuesta=texto, fuentes=fuentes, estado=estado,
+        manual_url=enlace_manual(documentos[0]["manual"]) if estado == "sin_evidencia" else None,
         fecha=datetime.now(timezone.utc),
     )
     try:

@@ -27,7 +27,7 @@
     #estado { color: #bec9d8; min-height: 1.55rem; }
     #estado[data-error] { color: #ffb6ab; }
     #texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-    #fuentes a { color: #82e4c6; }
+    #fuentes a, #manual-completo { color: #82e4c6; }
     #fuentes { color: #bec9d8; padding-left: 1.3rem; margin-bottom: 0; overflow-wrap: anywhere; }
     @media (max-width: 32rem) {
       main { margin-top: 2rem; }
@@ -55,6 +55,9 @@
     <section id="respuesta" hidden aria-labelledby="titulo-respuesta">
       <h2 id="titulo-respuesta">Respuesta</h2>
       <p id="texto" lang="en"></p>
+      <p id="consulta-manual" hidden>
+        <a id="manual-completo" target="_blank" rel="noopener">Abrir el manual completo</a>
+      </p>
       <ul id="fuentes" aria-label="Fuentes consultadas"></ul>
     </section>
   </main>
@@ -98,7 +101,17 @@
           return;
         }
 
-        texto.textContent = datos.respuesta;
+        const sinEvidencia = datos.estado === "sin_evidencia";
+        texto.lang = sinEvidencia ? "es" : "en";
+        texto.textContent = sinEvidencia
+          ? "Encontré páginas del manual, pero no encontré en ellas una respuesta a tu pregunta."
+          : datos.respuesta;
+        const consultaManual = document.querySelector("#consulta-manual");
+        const manual = document.querySelector("#manual-completo");
+        consultaManual.hidden = !sinEvidencia || !datos.manual_url;
+        if (!consultaManual.hidden) {
+          manual.href = datos.manual_url;
+        }
         fuentes.replaceChildren();
         for (const fuente of datos.fuentes) {
           const elemento = document.createElement("li");
