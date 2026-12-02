@@ -93,6 +93,11 @@
           throw new Error(typeof datos.detail === "string" ? datos.detail : "Revisa los datos del coche y la pregunta.");
         }
 
+        if (datos.estado === "sin_manual") {
+          estado.textContent = "No hay manuales para ese coche y año.";
+          return;
+        }
+
         texto.textContent = datos.respuesta;
         fuentes.replaceChildren();
         for (const fuente of datos.fuentes) {
@@ -112,7 +117,7 @@
         }
         fuentes.hidden = datos.fuentes.length === 0;
         respuesta.hidden = false;
-        estado.textContent = datos.estado === "sin_manual" ? "No hay manuales para ese coche y año." : "";
+        estado.textContent = "";
       } catch (error) {
         estado.setAttribute("data-error", "");
         estado.textContent = error instanceof TypeError ? "No se pudo conectar con la API." : error.message;

@@ -13,7 +13,12 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from embeddings.embedder import LocalEmbedder
 from rag.indexar_manuales import peticion
-from rag.retrieval_chat import ampliar_contexto, recuperar_documentos, responder_con_fuentes
+from rag.retrieval_chat import (
+    ampliar_contexto,
+    listar_coches,
+    recuperar_documentos,
+    responder_con_fuentes,
+)
 
 app = FastAPI(title="Antonio Lobato")
 _embedder = None
@@ -96,6 +101,18 @@ def preguntar(datos: Pregunta):
     url = url_elasticsearch()
     indice = os.getenv("ELASTIC_INDEX", "enginex-manuales")
     try:
+        if marca == "mazda" and modelo in {"3", "mazda-3", "mazda3"}:
+            coincidencias = {
+                coche["model"]
+                for coche, _ in listar_coches(url, indice, marca)
+                if coche["year"] == datos.anio and (
+                    coche["model"] in {"3", "mazda-3", "mazda3"}
+                    or coche["model"].startswith(("mazda3-", "mazda-3-"))
+                )
+            }
+            if modelo not in coincidencias and len(coincidencias) == 1:
+                modelo = coincidencias.pop()
+
         documentos = recuperar_documentos(
             datos.pregunta, marca, modelo, datos.anio, obtener_embedder(), url, indice,
         )
