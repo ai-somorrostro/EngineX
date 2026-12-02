@@ -177,3 +177,9 @@ La terminal añade por defecto más texto de la primera página para redactar
 la respuesta. La búsqueda por palabras clave se puede probar con
 `--hibrida`. Para comparar las pruebas, ejecuta `python -m rag.evaluar_respuestas`
 y añade `--hibrida`, `--pagina-completa` o las dos opciones.
+
+En las preguntas de definición del control de crucero, el buscador da
+prioridad a la expresión «cruise control system» que usa el manual.
+Comprobamos que el Audi A3 cita la página 170 para el control normal y la
+174 para el adaptativo. Con ese ajuste, las ocho preguntas de evaluación
+dieron seis citas esperadas y dos avisos de falta de evidencia.
