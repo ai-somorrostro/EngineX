@@ -1,363 +1,195 @@
-# EngineX
+# EngineX · Antonio Lobato
 
-Manual de trabajo del asistente de coches **Antonio Lobato**.
+Antonio Lobato es un asistente para consultar manuales de coches. Escribes una
+pregunta en inglés, indicas el vehículo y el chat responde con una cita al
+manual. Si el PDF está disponible, el enlace abre la página citada.
+
+## Cómo funciona
 
 ```mermaid
 flowchart LR
-    PDF["Manuales PDF"] --> C["Fragmentación"]
-    CSV["Fichas CSV"] --> C
-    C --> MD["Markdown por marca"]
-    C --> IMG["Imágenes por marca y modelo"]
-    MD --> V["Vectores de texto con MiniLM"]
-    MD -. "Página de origen" .-> IMG
+    A["Manuales PDF"] --> B["Fragmentos en Markdown"]
+    B --> C["MiniLM y Elasticsearch"]
+    D["Pregunta y vehículo"] --> C
+    C --> E["Páginas relevantes"]
+    E --> F["Qwen 3.8 de 27B"]
+    F --> G["Respuesta y enlaces al PDF"]
 ```
 
-## Avances del reto
+- **Documentos.** Los PDF van en `data/docs/<marca>/` y los CSV en
+  `data/csv/`. El proceso genera Markdown por marca y conserva la página del PDF
+  o la fila del CSV, además del identificador y la fuente de cada fragmento.
+  Por defecto, corta el texto en bloques de 800 caracteres con 100 de solape.
+- **Imágenes.** Se guardan en `data/images/<marca>/<modelo>/`. El proceso guarda
+  una sola copia de cada imagen repetida dentro del mismo modelo y conserva las
+  referencias desde las páginas donde aparece. Puedes verlas al abrir el PDF.
+- **Búsqueda.** MiniLM convierte la pregunta en un vector. Elasticsearch filtra
+  por marca, modelo y año, ordena páginas por similitud y agrupa los fragmentos
+  de la misma página. El índice del chat se construye con el texto de los PDF.
+- **Respuesta.** Qwen recibe la pregunta y los fragmentos de texto. Usa más
+  contexto de la primera página recuperada y cita las páginas que respaldan
+  la respuesta. Si los fragmentos no explican lo que se pregunta, muestra un aviso.
+- **Interfaz.** FastAPI entrega la respuesta y guarda la consulta en
+  Elasticsearch. En la demo, si dejas el año vacío, el chat usa el único año
+  disponible o te pide elegir entre varios. El selector está en la rama
+  `feature/22-chat-year`.
 
-| Fase | Estado | Resultado |
-| --- | --- | --- |
-| 01 · Revisión inicial | Cerrada | Probamos la extracción en el clúster con una página real del Mazda CX-3. |
-| 02 · Formato de los documentos | Cerrada | Acordamos conservar el ID, el título, el texto, la fuente y la URL si se conoce. Cada fragmento de PDF lleva también su página. |
-| 03 · Preparación de documentos | Cerrada | Verificamos 18 PDF, 2 CSV y 53.849 enlaces a imágenes. El código está integrado en `develop`. |
-| 04 · Modelo de embeddings | Cerrada | Elegimos MiniLM y validamos el filtro en Elasticsearch. |
+## Probar el chat en el clúster
 
-## Preparación de documentos
+Desde Bash, con los servicios del clúster en marcha:
 
-Preparamos los manuales PDF y las fichas CSV para que Antonio Lobato pueda
-buscar información y citar de dónde sale. Los PDF van en `data/docs/<marca>/`
-y los CSV en `data/csv/`. El resultado queda en `data/markdown/`, ordenado
-por marca. Cada fragmento conserva la página del manual o la fila del CSV.
-
-Las imágenes incrustadas se guardan en `data/images/<marca>/<modelo>/`.
-Por ejemplo, las del Mazda CX-3 quedan en `data/images/mazda/cx-3/`.
-Si una imagen se repite en el mismo modelo, se guarda una vez y se enlaza
-desde todas las páginas donde aparece.
-
-Los fragmentos de texto tienen un máximo de 800 caracteres por defecto y
-comparten hasta 100 caracteres con el siguiente fragmento para conservar
-el contexto. Recuperamos el manual del Mazda CX-90 PHEV desde el PDF oficial
-cuando el archivo anterior dio errores de lectura.
-
-### Cómo ejecutarlo
-
-Con el entorno Python del proyecto activo, desde la raíz del repositorio:
-
-```sh
-python -m rag.run_chunking
-python -m rag.run_chunking --file data/docs/mazda/2022_cx-3_manual_en_optimized.pdf
+```bash
+cd /home/g6/EngineX
+source .venv/bin/activate
+source modelos/entorno.sh
+ollama list
+python -m uvicorn rag.api:app --host 127.0.0.1 --port 8000
 ```
 
-Usa `--force` para regenerar un Markdown existente o `--text-only` para
-extraer solo el texto. El flujo usa Prefect y puede publicar los fragmentos
-en Kafka mediante `KAFKA_BOOTSTRAP_SERVERS` y `KAFKA_TOPIC`. Para dejarlo
-escuchando en Prefect, ejecútalo con `--serve`.
+El archivo `modelos/entorno.sh` carga las rutas del clúster. En
+`modelos/ollama/` está Qwen, en `modelos/huggingface/` está MiniLM y en
+`modelos/decision/` están los pesos de las pruebas de imágenes. Si Ollama
+del proyecto está parado, arráncalo en otra terminal con el mismo entorno
+mediante `ollama serve`. Para descargar el modelo usa `ollama pull qwen3.8:27b`.
 
-## Servicios locales en Docker
+Reenvía el puerto **8000** en VS Code si estás conectado por SSH y abre
+`http://127.0.0.1:8000/`. Prueba con **Mazda · CX-30 · 2026** y
+`What does the TPMS monitor?`. La respuesta debe citar la página **219**.
 
-El entorno de desarrollo usa Elasticsearch, Kibana y Logstash 9.5.5 en Docker
-Compose. Elasticsearch tiene tres nodos; usa volúmenes `elasticsearch9_*`
-nuevos, separados de los volúmenes del antiguo clúster 8.17. No reutilices
-los volúmenes 8.17 con Elasticsearch 9.5.5.
+Desde la terminal del clúster también puedes consultar el catálogo y probar
+el chat. Para una pregunta sobre qué coches hay, la terminal usa el catálogo.
+Para una pregunta sobre el coche, busca en su manual.
 
-Arranca todos los servicios desde la raíz del repositorio:
-
-```sh
-docker compose up -d
-docker compose ps
+```bash
+python -m rag.retrieval_chat --listar-coches
+python -m rag.retrieval_chat --listar-coches audi
+python -m rag.retrieval_chat
+python -m rag.retrieval_chat --solo-fragmentos
 ```
 
-`docker compose up -d` arranca todo el proyecto: los servicios de datos y
-Prefect, además de Kafka, los tres nodos Elasticsearch, Kibana y Logstash.
-También puedes pedir solo una parte:
+`--traza` muestra qué herramienta se usó. `--hibrida` añade una búsqueda
+por palabras clave y `--modelo-local` permite probar otro modelo de Ollama.
 
-```sh
-# Solo los tres nodos Elasticsearch
-docker compose up -d first-node second-node third-node
+## Modelos y resultados
 
-# Kibana y Logstash; Compose arranca también sus dependencias:
-# los tres nodos Elasticsearch y Kafka
-docker compose up -d kibana logstash
-```
+### Búsqueda en los manuales
 
-Los tres nodos Elasticsearch pueden ser master. En un clúster nuevo, la
-configuración declara los tres como posibles masters iniciales, así que hace
-falta quórum: **al menos dos de los tres nodos** para elegir el primer master.
-Si arrancas solo uno, no podrá formar el clúster y Elasticsearch puede quedarse
-esperando un master; su API no estará disponible. Una vez formado, dos nodos
-mantienen el quórum si el tercero está parado. Para el uso normal, arranca los
-tres:
-
-```sh
-docker compose up -d first-node second-node third-node
-```
-
-Si el clúster ya está funcionando y solo reinicias un nodo, puedes iniciarlo
-individualmente; se unirá al clúster existente. En cambio, no intentes arrancar
-un único nodo para iniciar desde cero un clúster cuyos otros dos nodos están
-parados.
-
-Compose respeta el orden de `depends_on`, pero eso solo indica que un servicio
-debe arrancarse después de sus dependencias; no garantiza que ya estén listas
-para aceptar conexiones. Comprueba el estado con `docker compose ps` y espera
-a que Elasticsearch responda, por ejemplo:
-
-```sh
-curl "http://127.0.0.1:9201/_cluster/health?wait_for_status=yellow&timeout=60s"
-```
-
-URLs desde el equipo anfitrión:
-
-| Servicio | URL |
-| --- | --- |
-| Elasticsearch (first-node) | `http://127.0.0.1:9200` |
-| Elasticsearch (second-node) | `http://127.0.0.1:9201` |
-| Elasticsearch (third-node) | `http://127.0.0.1:9202` |
-| Kibana | `http://127.0.0.1:5601` |
-| Logstash HTTP input | `http://127.0.0.1:8080` |
-| Logstash API | `http://127.0.0.1:9600` |
-
-Para indexar y buscar, los comandos Python usan por defecto
-`http://127.0.0.1:9201`. Los procesos dentro de Compose, como Logstash, usan
-los nombres de servicio (`first-node`, `kafka`) y sus puertos internos.
-Kafka publica `localhost:9092` para clientes del anfitrión y `kafka:29092`
-para clientes de Docker.
-
-El antiguo clúster nativo de `stack/` no hace falta para el uso diario. Se
-puede dejar instalado como respaldo/laboratorio; conviene dejarlo parado para
-no reservar memoria. Sus nodos Elasticsearch usan los puertos 9210–9212, pero
-su Kibana comparte el puerto 5601 con el Kibana de Docker. En Linux,
-Elasticsearch requiere `vm.max_map_count` de al menos `262144` en el host.
-Para detener los servicios al acabar:
-
-```sh
-docker compose stop
-```
-
-## Modelo de embeddings
-
-Comparamos cinco modelos con las mismas diez preguntas en español e inglés.
+Probamos diez preguntas en cada idioma sobre cuatro manuales. Un acierto
+significa que la página esperada aparece entre los cinco primeros resultados.
 
 | Modelo | Parámetros | Español | Inglés |
 | --- | ---: | ---: | ---: |
-| MiniLM multilingüe | 117,7 M | 4/10 | 5/10 |
-| E5 | 278,0 M | 3/10 | 5/10 |
+| **MiniLM multilingüe** | 117,7 M | 4/10 | 5/10 |
+| multilingual-e5-base | 278,0 M | 3/10 | 5/10 |
 | BGE-M3 | 567,8 M | 4/10 | 6/10 |
 | Qwen3-Embedding-0.6B | 595,8 M | 3/10 | 5/10 |
 | Qwen3-Embedding-8B | 7.567,3 M | 6/10 | 7/10 |
 
-Para la primera versión usaremos **MiniLM**, preguntas en inglés y un filtro
-por marca, modelo y año en Elasticsearch. Si falta un dato para identificar
-el manual, Antonio Lobato lo pedirá y conservará la pregunta original.
+Qwen3-Embedding-8B obtuvo el mejor resultado al buscar en todos los manuales.
+Al filtrar por el coche, **MiniLM acertó 9/10 en inglés** y Qwen3-Embedding-8B
+obtuvo 8/10. Elegimos MiniLM por ese resultado y por su menor coste de cálculo.
+[Comparativa de embeddings y comandos](docs/models-comparison.md)
 
-En la prueba con el manual conocido, MiniLM recuperó la página esperada
-en **9 de 10** preguntas en inglés, frente a **8 de 10** con Qwen3-8B.
-Repetimos la prueba en una instancia local de Elasticsearch y obtuvimos
-el mismo **9 de 10**. Queda llevar el filtro y la aclaración al chatbot.
-Añadiremos la traducción automática más adelante.
+### Generación de respuestas
 
-Consulta la [comparativa completa](docs/models-comparison.md) para ver los
-tiempos, la memoria y cómo repetir la prueba.
-
-## Cómo probarlo en el clúster
-
-Desde la raíz del proyecto, con el entorno Python activo, usa el comando del paso que quieras probar.
-
-| Paso | Comando |
+| Modelo probado | Qué vimos |
 | --- | --- |
-| Preparar los manuales PDF y las fichas CSV | `python -m rag.run_chunking --no-kafka` |
-| Repetir la comparativa con MiniLM | `python embeddings/compare_models.py --models MiniLM` |
-| Cargar los manuales en Elasticsearch | `python -m rag.indexar_manuales` |
-| Buscar en los manuales | `python -m rag.retrieval_chat` |
+| `qwen2.5:3b` | 5/6 citas esperadas y 1/2 avisos de falta de evidencia en la primera comparativa. |
+| `qwen2.5vl:7b` | 6/6 citas y 2/2 avisos en esa misma comparativa. Fue el primer modelo del chat. |
+| Inkling 2 Mini `UD-Q4_K_M` | Citó mejor las páginas de la pila del mando. Necesitó ajustes en Ollama y tardó 6,4 s de mediana, frente a 0,7 s de Qwen 2.5 VL, en una prueba aparte con los mismos fragmentos. Ambos acertaron las dos pruebas de imagen. |
+| **`qwen3.8:27b`** | Modelo actual. En la pregunta sobre el cambio de aceite avisó de que faltaba el procedimiento. Su mediana fue de 1,63 s con el modelo cargado y los fragmentos ya recuperados. |
 
-Para la búsqueda, escribe la pregunta en inglés. Después introduce la marca,
-el modelo y el año cuando te los pida. Por ejemplo, pregunta
-`Where should I position the jack when changing a wheel in the Mazda CX-3?`
-y escribe `Mazda`, `CX-3` y `2022` en sus campos. Entre los resultados
-debería aparecer la página 444 del PDF.
+Qwen 3.8 se ejecuta en Ollama con un contexto de 8.192 tokens y sin el modo de
+razonamiento. El chat le pasa texto. Los tiempos de generación se midieron en
+pruebas distintas de los tiempos completos del navegador.
 
-El código sigue el orden de la práctica de clase. Primero
-`recuperar_documentos()` usa MiniLM para representar la pregunta y
-Elasticsearch busca por similitud en el manual del coche.
-Después `construir_contexto()` muestra el texto, el manual y la página.
+### Clasificación de imágenes
 
-El índice de prueba se llama `enginex-manuales`. Cárgalo con
-`python -m rag.indexar_manuales` después del chunking o al crear un clúster
-Docker nuevo. Si estás en una copia de
-trabajo y los Markdown están en otra carpeta, pasa su ruta al cargador
-con `--markdown-dir`. Puedes indicar otro servidor
-con `--url` y otro índice con `--index`. Si el servidor pide una API key,
-ponla en `ELASTIC_API_KEY`.
+Probamos qué modelos distinguen imágenes útiles de los manuales con 323
+ejemplos etiquetados. **Clef Flash** acertó 318/323, **d1-2B** acertó 317/323 y
+**d1-Omni-2B** acertó 311/323. d1-2B tardó 0,052 s por imagen en GGUF, frente a
+0,133 s de Clef Flash. Estos modelos se probaron para la limpieza de imágenes.
+[Guía del benchmark de imágenes](modelos_decision/benchmark/como_funciona.md)
 
-## Respuestas con el modelo local
+## Preparar documentos y servicios
 
-La terminal sigue el orden de la práctica de RAG. Busca páginas en
-Elasticsearch, prepara el contexto y usa Qwen mediante Ollama para redactar
-una respuesta en inglés. Cada fuente indica el manual y la página del PDF.
-Si los fragmentos recuperados solo hablan del tema, avisa de que falta
-información para responder.
+Si partes de un entorno nuevo, usa Docker Compose para los servicios de datos.
+En el clúster compartido puedes comprobar su estado con `docker compose ps`.
 
-```sh
-python -m rag.retrieval_chat --url http://127.0.0.1:9201 --index enginex-manuales
+```bash
+docker compose up -d
+docker compose ps
+curl -fsS 'http://127.0.0.1:9201/_cluster/health?wait_for_status=yellow&timeout=60s'
 ```
 
-El chat usa `qwen3.8:27b` con texto. Para descargarlo en Ollama, ejecuta
-`ollama pull qwen3.8:27b`. En la terminal puedes elegir otro con
-`--modelo-local`. Usa
-`--solo-fragmentos` para ver qué recuperó el buscador antes de generar la
-respuesta. En la prueba con el Mazda CX-30 de 2026, el TPMS se explicó
-citando la página 219. Para el cambio de frenos, el programa indicó que las
-páginas recuperadas no explicaban el procedimiento.
+El Compose incluye Postgres, Kafka, Prefect y Elasticsearch, Kibana y Logstash
+9.5.5. Para arrancar solo Elasticsearch usa
+`docker compose up -d first-node second-node third-node`. Los tres nodos se
+publican en 9200, 9201 y 9202. Los comandos Python usan **9201**. Kibana usa
+5601 y Logstash usa 8080 para entrada HTTP y 9600 para su API. Kafka usa 9092
+desde el anfitrión y `kafka:29092` dentro de Docker.
 
-## Prueba de respuestas y fuentes
+Arranca los tres nodos para conservar quórum. En Linux, Elasticsearch requiere
+`vm.max_map_count` de al menos 262144. El Compose usa volúmenes
+`elasticsearch9_*` para 9.5.5. Los volúmenes del clúster 8.17 quedan para esa
+versión. Para detener o reanudar servicios conservando los datos, usa
+`docker compose stop` y `docker compose start`, con el nombre del servicio
+si solo quieres afectar a uno. Puedes consultar los mensajes con
+`docker compose logs -f logstash`.
 
-Consulta los resultados de Mazda y Audi, los tiempos de la demo y las
-limitaciones en la [evaluación del asistente](docs/evaluacion-asistente.md).
+Cuando Elasticsearch esté disponible, prepara los Markdown e indexa los
+manuales desde la raíz del proyecto:
 
-```sh
-python -m rag.evaluar_respuestas
+```bash
+python -m rag.run_chunking --no-kafka
+python -m rag.indexar_manuales
 ```
 
-La prueba usa el índice compartido `enginex-manuales` y muestra las páginas
-recuperadas, las citas y los casos sin respuesta. Así podemos ver si el fallo
-está en los manuales disponibles, en la búsqueda o en la respuesta.
-
-| Comprobación | Resultado |
-| --- | ---: |
-| Recuperó y citó la página esperada en las preguntas con evidencia disponible | 3/3 |
-| Reconoció la falta de evidencia tras recuperar fragmentos | 2/2 |
-| Consultas de Audi sin fragmentos en el índice compartido | 3/8 casos totales |
-
-Las tres citas fueron de Mazda. La respuesta sobre el volante calefactable
-citó la página correcta, pero explicó el modo automático y dejó fuera el
-encendido manual. Por eso revisamos también el contenido de cada respuesta.
-
-### Audi y contexto de la primera página
-
-Cargamos ocho manuales de Audi en el índice compartido. Al repetir las ocho
-preguntas, todas recuperaron fragmentos, cinco de las seis con respuesta
-citaron la página esperada y las dos sin evidencia quedaron sin responder.
-
-| Cambio probado | Página esperada citada | Encendido manual del volante explicado |
-| --- | ---: | --- |
-| MiniLM | 5/6 | No |
-| MiniLM y palabras clave | 5/6 | No |
-| MiniLM y más texto de la primera página | 5/6 | Sí |
-| Palabras clave y más texto de la primera página | 5/6 | Sí |
-
-La terminal añade por defecto más texto de la primera página para redactar
-la respuesta. La búsqueda por palabras clave se puede probar con
-`--hibrida`. Para comparar las pruebas, ejecuta `python -m rag.evaluar_respuestas`
-y añade `--hibrida`, `--pagina-completa` o las dos opciones.
-
-En las preguntas de definición del control de crucero, el buscador da
-prioridad a la expresión «cruise control system» que usa el manual.
-Comprobamos que el Audi A3 cita la página 170 para el control normal y la
-174 para el adaptativo. Con ese ajuste, las ocho preguntas de evaluación
-dieron seis citas esperadas y dos avisos de falta de evidencia.
-
-### Qué coches hay en el índice
-
-```sh
-python -m rag.retrieval_chat --url http://127.0.0.1:9201 --listar-coches
-python -m rag.retrieval_chat --url http://127.0.0.1:9201 --listar-coches audi
-```
-
-El catálogo agrupa los fragmentos por marca, modelo y año. Si añades
-`--solo-fragmentos` al comando de búsqueda, verás el manual, la página y
-la puntuación con la que se ordenó cada resultado. Esa puntuación sirve
-para ordenar los resultados y su escala depende del tipo de búsqueda.
-
-## Cómo elige la herramienta
-
-Si preguntas qué coches o manuales están disponibles, Antonio Lobato
-consulta el catálogo. Las preguntas sobre el funcionamiento de un coche
-usan la búsqueda en el manual. Elige una herramienta por turno.
-
-```text
-Which Audi models are available?          → Catálogo
-What does the TPMS monitor in the CX-30?  → Búsqueda en el manual
-```
-
-Para ver qué eligió, cuántas páginas recuperó o si hubo un error, añade
-`--traza` al comando de la terminal.
-
-## Elección del modelo de respuestas
-
-Probamos los dos modelos con las mismas ocho preguntas y los mismos
-fragmentos de Elasticsearch.
-
-| Modelo local | Citas esperadas | Detectó falta de evidencia | Tiempo con el modelo cargado |
-| --- | ---: | ---: | ---: |
-| `qwen2.5vl:7b` | 6/6 | 2/2 | 10,90 s |
-| `qwen2.5:3b` | 5/6 | 1/2 | 11,21 s |
-
-El tiempo cubre la evaluación completa, incluida la búsqueda. Ambos modelos
-recuperaron las seis páginas esperadas. El de 3B omitió la cita esperada
-del líquido limpiaparabrisas y respondió al cambio de frenos sin que las
-páginas incluyeran el procedimiento. En esa primera comparativa elegimos el
-modelo de 7B.
-
-```sh
-python -m rag.evaluar_respuestas --pagina-completa --modelo-local qwen2.5vl:7b
-python -m rag.evaluar_respuestas --pagina-completa --modelo-local qwen2.5:3b
-```
+En la preparación de documentos, `--file` permite procesar un único PDF o CSV,
+`--force` regenera el Markdown y `--text-only` extrae solo el texto. El flujo
+usa Prefect y, si habilitas la publicación, utiliza `KAFKA_BOOTSTRAP_SERVERS`
+y `KAFKA_TOPIC`. Usa `--serve` para dejarlo escuchando en Prefect. El indexador
+admite `--markdown-dir`, `--url` y `--index`. Su índice por defecto es
+`enginex-manuales`.
 
 ## API e historial
 
-Levanta la API desde el clúster. Puedes elegir otro modelo con `OLLAMA_MODEL`:
-
-```sh
-python -m uvicorn rag.api:app --host 127.0.0.1 --port 8000
-```
-
-| Petición | Qué devuelve |
+| Ruta | Uso |
 | --- | --- |
-| `POST /preguntas` | Respuesta en inglés, manual y página, o un aviso si falta evidencia. |
-| `GET /historial?limite=10` | Las últimas diez consultas, de la más reciente a la más antigua. |
-| `GET /docs` | Página para probar la API desde el navegador. |
+| `GET /` | Pantalla del chat. |
+| `POST /preguntas` | Envía pregunta, marca, modelo y año. Devuelve respuesta, estado y fuentes. |
+| `GET /historial?limite=10` | Últimas diez consultas. |
+| `GET /docs` | Documentación interactiva de FastAPI. |
 
-El cuerpo de `POST /preguntas` lleva la pregunta y los datos del coche:
-
-```json
-{"pregunta":"What does the TPMS monitor?", "marca":"Mazda", "modelo":"CX-30", "anio":2026}
-```
-
-El historial se guarda en Elasticsearch. Puedes cambiar el servidor con
-`ELASTIC_URL`, el índice de manuales con `ELASTIC_INDEX` y el de historial
-con `ELASTIC_HISTORY_INDEX`. Si el clúster requiere autenticación, usa
-`ELASTIC_API_KEY` con permisos de lectura en los manuales y de lectura y
-escritura en el historial.
-
-### Probar una pregunta desde la terminal
-
-Con la API en marcha, abre otra terminal del clúster y ejecuta:
-
-```sh
+```bash
 curl -fsS http://127.0.0.1:8000/preguntas \
   -H 'Content-Type: application/json' \
-  -d '{"pregunta":"What does the TPMS monitor in the Mazda CX-30?","marca":"Mazda","modelo":"CX-30","anio":2026}'
+  -d '{"pregunta":"What does the TPMS monitor?","marca":"Mazda","modelo":"CX-30","anio":2026}'
 ```
 
-La respuesta debe tener el estado `respondida` y citar la página 219 del
-manual. Para comprobar que se guardó, consulta la última entrada:
+Para cambiar la configuración de la API usa `OLLAMA_MODEL`, `MANUALES_DIR`,
+`ELASTIC_URL`, `ELASTIC_INDEX` o `ELASTIC_HISTORY_INDEX`. Usa
+`ELASTIC_API_KEY` si la instancia de Elasticsearch requiere una clave.
 
-```sh
-curl -fsS 'http://127.0.0.1:8000/historial?limite=1'
+## Evaluación
+
+En la última ronda, **las seis preguntas con página esperada la recuperaron y
+la citaron** entre las pruebas de Mazda y Audi. Las dos preguntas de Mazda sin
+evidencia mostraron el aviso. La demo consultaba el índice compartido de Mazda.
+Audi se evaluó con un índice aparte que contenía manuales del A3 y del Q4 e-tron
+de 2026. Desde el navegador, las dos consultas posteriores a la primera
+tardaron **3,0 y 3,9 s**. La primera tardó **12,6 s**.
+
+```bash
+python -m rag.evaluar_respuestas --pagina-completa
+python -m rag.evaluar_respuestas --pagina-completa --index enginex-evaluacion-audi
 ```
 
-El `id` de la pregunta debe coincidir con el de la entrada del historial.
-
-### Pantalla de chat
-
-Con Uvicorn en marcha, abre `http://127.0.0.1:8000/`. Si trabajas por
-SSH, reenvía el puerto 8000 en el editor. Rellena el coche y escribe la
-pregunta en inglés.
-
-La pantalla vive en `rag/web/index.html`. Al enviar el formulario,
-JavaScript manda los cuatro campos a `POST /preguntas` y muestra la
-respuesta y la página cuando hay una fuente. La API sigue guardando cada
-consulta en el historial.
-
-Si el PDF está disponible en `data/docs`, puedes pulsar la fuente para
-abrir el manual en la página citada. Si los PDF están en otra carpeta,
-indica su ruta con `MANUALES_DIR` al arrancar la API.
+El guion mide la recuperación y las citas. También revisamos las respuestas
+contra el PDF. Por ejemplo, en una prueba el texto del volante calefactable
+citó la página correcta, pero omitió el encendido manual. Ampliar el texto de
+la primera página recuperada ayudó a incluir ese paso. En esa comparativa,
+añadir palabras clave mantuvo las mismas 5 de 6 citas esperadas. Después,
+priorizar la expresión del manual «cruise control system» ayudó a recuperar
+la página del control de crucero del Audi A3.
+[Resultados, límites y riesgos](docs/evaluacion-asistente.md)
