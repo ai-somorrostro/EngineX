@@ -11,6 +11,9 @@ from fastapi.responses import FileResponse
 from ollama import ResponseError
 from pydantic import BaseModel, Field, StringConstraints
 
+from rag.catalogo import consultar_catalogo
+from rag.imagenes_manual import imagenes_de_pagina
+
 from embeddings.embedder import LocalEmbedder
 from rag.retrieval_chat import MODELO_LOCAL
 from rag.indexar_manuales import peticion
@@ -44,6 +47,7 @@ class Fuente(BaseModel):
     manual: str
     pagina: int
     url: str | None = None
+    imagenes: list[str] = Field(default_factory=list)
 
 
 class Respuesta(Pregunta):
@@ -75,8 +79,31 @@ def url_historial():
     return f"{url_elasticsearch()}/{quote(indice, safe='')}"
 
 
+def raiz_manuales():
+    return Path(os.getenv("MANUALES_DIR", Path(__file__).resolve().parent.parent / "data/docs")).resolve()
+
+
+def raiz_imagenes():
+    return (raiz_manuales().parent / "images").resolve()
+
+
+@app.get("/catalogo")
+def catalogo(pregunta: Annotated[str, Query(max_length=1000)] = "", marca: Annotated[str, Query(max_length=80)] = ""):
+    manuales = raiz_manuales()
+    return consultar_catalogo(manuales.parent / "csv", manuales, pregunta, marca)
+
+
+@app.get("/imagenes/{marca}/{modelo}/{nombre}", include_in_schema=False)
+def abrir_imagen(marca: str, modelo: str, nombre: str):
+    raiz = raiz_imagenes()
+    ruta = (raiz / marca / modelo / nombre).resolve()
+    if not ruta.is_relative_to(raiz) or ruta.suffix.lower() != ".png" or not ruta.is_file():
+        raise HTTPException(404, "Esa imagen no está disponible.")
+    return FileResponse(ruta, media_type="image/png")
+
+
 def archivo_manual(ruta):
-    raiz = Path(os.getenv("MANUALES_DIR", Path(__file__).resolve().parent.parent / "data/docs")).resolve()
+    raiz = raiz_manuales()
     ruta = Path(ruta)
     if len(ruta.parts) != 2 or ruta.suffix.lower() != ".pdf":
         return None
@@ -151,6 +178,12 @@ def preguntar(datos: Pregunta, respuesta_http: Response):
         raise HTTPException(503, "No se pudo consultar el modelo local.") from error
     for fuente in fuentes:
         fuente["url"] = enlace_manual(fuente["manual"], fuente["pagina"])
+        fuente["imagenes"] = [
+            f"/imagenes/{quote(ruta)}"
+            for ruta in imagenes_de_pagina(
+                fuente["manual"], fuente["pagina"], raiz_manuales().parent / "markdown", raiz_imagenes(),
+            )
+        ]
     estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
     respuesta = Respuesta(
         **datos.model_dump(exclude={"anio"}), anio=anio,

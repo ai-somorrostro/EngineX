@@ -32,6 +32,14 @@ flowchart LR
 - **Interfaz.** FastAPI entrega la respuesta y guarda la consulta en
   Elasticsearch. En la demo, si dejas el año vacío, el chat usa el único año
   disponible o te pide elegir entre varios sin volver a escribir la pregunta.
+- **Respuestas visuales.** Los procedimientos aparecen como pasos numerados.
+  Si hay imágenes extraídas de una página citada, el chat muestra una
+  selección de esa página.
+- **Catálogo.** Puedes pedir «Lista los modelos de Audi» sin rellenar el
+  vehículo. «Lístame los 10 coches con más potencia de Mazda» ordena los
+  modelos con cifras de potencia en el CSV. Audi tiene manuales disponibles,
+  pero el catálogo todavía carece de datos de potencia para esa marca.
+
 
 ## Probar la demo
 

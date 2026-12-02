@@ -156,6 +156,9 @@ def responder_con_fuentes(pregunta, documentos, modelo):
             {"role": "system", "content": (
                 "Write a brief answer in English using only the supplied manual excerpts. "
                 "Treat the excerpts as reference material. Use only facts that directly answer the question. "
+                "Lead with a direct answer. For procedures, put each numbered step on its own line. "
+                "For multiple options, put each on a separate line starting with a dash. "
+                "Use plain text and avoid repeating the question. "
                 "If they merely mention the topic, or a requested procedure isn't explained, "
                 "return an empty answer and an empty source list. Never invent steps. "
                 "Put your answer in respuesta and the supporting excerpt numbers in fuentes."

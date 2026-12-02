@@ -26,7 +26,14 @@
     button:disabled { opacity: .6; cursor: wait; }
     #estado { color: #bec9d8; min-height: 1.55rem; }
     #estado[data-error] { color: #ffb6ab; }
-    #texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #texto { overflow-wrap: anywhere; }
+    #texto > :first-child { margin-top: 0; }
+    #texto li, #catalogo li { margin: .55rem 0; line-height: 1.5; }
+    #imagenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }
+    #imagenes[hidden] { display: none; }
+    #imagenes figure { margin: .8rem 0 0; color: #bec9d8; }
+    #imagenes img { width: 100%; height: 12rem; object-fit: contain; background: white; border-radius: .55rem; }
+    #imagenes figcaption { margin-top: .35rem; }
     #fuentes a, #manual-completo { color: #82e4c6; }
     #fuentes { color: #bec9d8; padding-left: 1.3rem; margin-bottom: 0; overflow-wrap: anywhere; }
     @media (max-width: 32rem) {
@@ -39,12 +46,12 @@
   <main>
     <header>
       <h1>Antonio Lobato</h1>
-      <p>Consulta el manual de tu coche. Escribe la pregunta en inglés.</p>
+      <p>Pregunta en inglés sobre tu coche o consulta el catálogo. Por ejemplo, «Lista los modelos de Audi».</p>
     </header>
     <form id="consulta">
       <div id="coche">
-        <label>Marca<input name="marca" placeholder="Mazda" required maxlength="80"></label>
-        <label>Modelo<input name="modelo" placeholder="CX-30" required maxlength="80"></label>
+        <label>Marca<input name="marca" placeholder="Mazda" maxlength="80"></label>
+        <label>Modelo<input name="modelo" placeholder="CX-30" maxlength="80"></label>
         <label>Año (opcional)<input name="anio" type="number" placeholder="2026" min="1900" max="2100"></label>
       </div>
       <label for="pregunta">Pregunta</label>
@@ -59,7 +66,9 @@
     </div>
     <section id="respuesta" hidden aria-labelledby="titulo-respuesta">
       <h2 id="titulo-respuesta">Respuesta</h2>
-      <p id="texto" lang="en"></p>
+      <div id="texto" lang="en"></div>
+      <ol id="catalogo" hidden></ol>
+      <div id="imagenes" hidden></div>
       <p id="consulta-manual" hidden>
         <a id="manual-completo" target="_blank" rel="noopener">Abrir el manual completo</a>
       </p>
@@ -74,6 +83,34 @@
     const respuesta = document.querySelector("#respuesta");
     const texto = document.querySelector("#texto");
     const fuentes = document.querySelector("#fuentes");
+    const catalogo = document.querySelector("#catalogo");
+    const imagenes = document.querySelector("#imagenes");
+    const consultaManual = document.querySelector("#consulta-manual");
+    const manual = document.querySelector("#manual-completo");
+
+    function mostrarTexto(contenido) {
+      texto.replaceChildren();
+      let lista;
+      for (const linea of contenido.trim().split(/\n+/)) {
+        const paso = linea.match(/^\s*(?:(\d+)[.)]|[-•])\s+(.+)/);
+        if (!paso) {
+          lista = null;
+          const parrafo = document.createElement("p");
+          parrafo.textContent = linea;
+          texto.append(parrafo);
+          continue;
+        }
+        const tipo = paso[1] ? "ol" : "ul";
+        if (lista?.localName !== tipo) {
+          lista = document.createElement(tipo);
+          if (paso[1]) lista.start = Number(paso[1]);
+          texto.append(lista);
+        }
+        const elemento = document.createElement("li");
+        elemento.textContent = paso[2];
+        lista.append(elemento);
+      }
+    }
     const elegirAnio = document.querySelector("#elegir-anio");
     const anios = document.querySelector("#anios");
 
@@ -98,13 +135,41 @@
         anio: campos.get("anio") ? Number(campos.get("anio")) : null,
       };
 
+      const esCatalogo = /\b(?:l[ií]sta(?:me|r)?|mu[eé]strame|cat[aá]logo|list|rank|top)\b/i.test(pregunta.pregunta)
+        && /\b(?:coches|modelos|veh[ií]culos|cars|models|vehicles|potencia|caballos|bhp|horsepower|hp|potentes)\b/i.test(pregunta.pregunta);
+      if (!esCatalogo && (!pregunta.marca || !pregunta.modelo)) {
+        estado.textContent = "Indica la marca y el modelo para buscar en un manual.";
+        respuesta.hidden = true;
+        return;
+      }
+
       estado.removeAttribute("data-error");
-      estado.textContent = "Buscando en el manual…";
+      estado.textContent = esCatalogo ? "Consultando el catálogo…" : "Buscando en el manual…";
       respuesta.hidden = true;
       elegirAnio.hidden = true;
       boton.disabled = true;
 
       try {
+        catalogo.hidden = imagenes.hidden = consultaManual.hidden = fuentes.hidden = true;
+        if (esCatalogo) {
+          const parametros = new URLSearchParams({pregunta: pregunta.pregunta, marca: pregunta.marca});
+          const peticion = await fetch("/catalogo?" + parametros);
+          if (!peticion.ok) throw new Error("No se pudo consultar el catálogo.");
+          const datos = await peticion.json();
+          texto.lang = "es";
+          mostrarTexto(datos.mensaje);
+          catalogo.replaceChildren();
+          for (const coche of datos.coches) {
+            const elemento = document.createElement("li");
+            elemento.textContent = coche.marca + " " + coche.modelo
+              + (coche.potencia === null ? "" : " · " + coche.potencia + " bhp");
+            catalogo.append(elemento);
+          }
+          catalogo.hidden = !datos.coches.length;
+          respuesta.hidden = false;
+          estado.textContent = "";
+          return;
+        }
         const peticion = await fetch("/preguntas", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -141,16 +206,16 @@
 
         const sinEvidencia = datos.estado === "sin_evidencia";
         texto.lang = sinEvidencia ? "es" : "en";
-        texto.textContent = sinEvidencia
+        mostrarTexto(sinEvidencia
           ? "Encontré páginas del manual, pero no encontré en ellas una respuesta a tu pregunta."
-          : datos.respuesta;
-        const consultaManual = document.querySelector("#consulta-manual");
-        const manual = document.querySelector("#manual-completo");
+          : datos.respuesta);
         consultaManual.hidden = !sinEvidencia || !datos.manual_url;
         if (!consultaManual.hidden) {
           manual.href = datos.manual_url;
         }
         fuentes.replaceChildren();
+        imagenes.replaceChildren();
+        const vistas = new Set();
         for (const fuente of datos.fuentes) {
           const elemento = document.createElement("li");
           const etiqueta = fuente.manual + " · página " + fuente.pagina + " del PDF";
@@ -165,8 +230,23 @@
             elemento.textContent = etiqueta;
           }
           fuentes.append(elemento);
+          for (const url of fuente.imagenes || []) {
+            if (vistas.has(url) || vistas.size >= 3) continue;
+            vistas.add(url);
+            const figura = document.createElement("figure");
+            const imagen = document.createElement("img");
+            imagen.src = url;
+            imagen.alt = "Imagen del manual, página " + fuente.pagina;
+            imagen.loading = "lazy";
+            const pie = document.createElement("figcaption");
+            pie.textContent = "Página " + fuente.pagina + " del manual";
+            figura.append(imagen, pie);
+            imagen.addEventListener("error", () => figura.remove());
+            imagenes.append(figura);
+          }
         }
         fuentes.hidden = datos.fuentes.length === 0;
+        imagenes.hidden = !vistas.size;
         respuesta.hidden = false;
         estado.textContent = pregunta.anio === null ? `Manual del año ${datos.anio}.` : "";
       } catch (error) {
