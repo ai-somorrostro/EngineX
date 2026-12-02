@@ -20,6 +20,7 @@ from rag.retrieval_chat import MODELO_LOCAL
 from rag.indexar_manuales import peticion
 from rag.retrieval_chat import (
     ampliar_contexto,
+    consulta_en_ingles,
     listar_coches,
     recuperar_documentos,
     responder_con_fuentes,
@@ -38,6 +39,10 @@ class Pregunta(BaseModel):
     marca: Texto
     modelo: Texto
     anio: int | None = Field(default=None, ge=1900, le=2100)
+
+
+class PreguntaChat(Pregunta):
+    anterior: Annotated[str, StringConstraints(max_length=1000)] = ""
 
 
 class ElegirAnio(BaseModel):
@@ -131,11 +136,13 @@ def abrir_manual(marca: str, nombre: str):
     return FileResponse(archivo, media_type="application/pdf")
 
 
-def resolver_pregunta(datos: Pregunta) -> Respuesta | ElegirAnio:
+def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Respuesta | ElegirAnio:
     modelo = "-".join(datos.modelo.lower().split())
     marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
     url = url_elasticsearch()
     indice = os.getenv("ELASTIC_INDEX", "enginex-manuales")
+    modelo_local = os.getenv("OLLAMA_MODEL", MODELO_LOCAL)
+    consulta = datos.pregunta
     try:
         anio = datos.anio
         alias_mazda = marca == "mazda" and modelo in {"3", "mazda-3", "mazda3"}
@@ -160,8 +167,13 @@ def resolver_pregunta(datos: Pregunta) -> Respuesta | ElegirAnio:
 
         documentos = []
         if anio is not None:
+            if castellano:
+                try:
+                    consulta = consulta_en_ingles(datos.pregunta, modelo_local, anterior)
+                except (ResponseError, OSError, TimeoutError, ValueError, KeyError) as error:
+                    raise HTTPException(503, "No se pudo preparar la búsqueda en inglés.") from error
             documentos = recuperar_documentos(
-                datos.pregunta, marca, modelo, anio, obtener_embedder(), url, indice,
+                consulta, marca, modelo, anio, obtener_embedder(), url, indice,
             )
             documentos = ampliar_contexto(documentos, url, indice)
     except (URLError, TimeoutError) as error:
@@ -169,7 +181,7 @@ def resolver_pregunta(datos: Pregunta) -> Respuesta | ElegirAnio:
 
     try:
         texto, fuentes = responder_con_fuentes(
-            datos.pregunta, documentos, os.getenv("OLLAMA_MODEL", MODELO_LOCAL),
+            consulta, documentos, modelo_local, castellano=castellano,
         )
     except (ResponseError, OSError, TimeoutError, ValueError) as error:
         raise HTTPException(503, "No se pudo consultar el modelo local.") from error
@@ -182,6 +194,10 @@ def resolver_pregunta(datos: Pregunta) -> Respuesta | ElegirAnio:
             )
         ]
     estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
+    if castellano and estado == "sin_evidencia":
+        texto = "No encontré una respuesta en las páginas consultadas del manual."
+    elif castellano and estado == "sin_manual":
+        texto = "No encontré un manual para ese coche y año."
     return Respuesta(
         **datos.model_dump(exclude={"anio"}), anio=anio,
         respuesta=texto, fuentes=fuentes, estado=estado,
@@ -191,8 +207,8 @@ def resolver_pregunta(datos: Pregunta) -> Respuesta | ElegirAnio:
 
 
 @app.post("/chat/respuesta", response_model=Respuesta | ElegirAnio)
-def responder_chat(datos: Pregunta):
-    return resolver_pregunta(datos)
+def responder_chat(datos: PreguntaChat):
+    return resolver_pregunta(datos, castellano=True, anterior=datos.anterior)
 
 
 @app.post(

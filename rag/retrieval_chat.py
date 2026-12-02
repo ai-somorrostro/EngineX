@@ -132,7 +132,36 @@ def construir_contexto(documentos, mostrar_puntuacion=False):
 SIN_EVIDENCIA = "I couldn't find the answer in the retrieved pages of this manual."
 
 
-def responder_con_fuentes(pregunta, documentos, modelo):
+def consulta_en_ingles(pregunta, modelo, anterior=""):
+    esquema = {
+        "type": "object",
+        "properties": {"consulta": {"type": "string"}},
+        "required": ["consulta"],
+    }
+    ajustes = {"think": False} if modelo.split(":", 1)[0] == "qwen3.8" else {}
+    resultado = Client(timeout=90).chat(
+        model=modelo,
+        messages=[
+            {"role": "system", "content": (
+                "Write one standalone English search question for an owner's manual. "
+                "Keep the user's exact intent, including whether they want to check or replace a part. "
+                "Use the preceding question only to resolve references. Preserve names and acronyms. "
+                "Keep an already standalone English question unchanged. "
+                "Do not answer the question. Return it in the consulta field."
+            )},
+            {"role": "user", "content": json.dumps({"question": pregunta, "previous_question": anterior}, ensure_ascii=False)},
+        ],
+        format=esquema,
+        options={"temperature": 0, "num_predict": 128, "num_ctx": 8192},
+        **ajustes,
+    )
+    consulta = json.loads(resultado.message.content)["consulta"].strip()
+    if not consulta or len(consulta) > 1600:
+        raise ValueError("La consulta traducida no es válida.")
+    return consulta
+
+
+def responder_con_fuentes(pregunta, documentos, modelo, *, castellano=False):
     if not documentos:
         return SIN_EVIDENCIA, []
 
@@ -154,7 +183,8 @@ def responder_con_fuentes(pregunta, documentos, modelo):
         model=modelo,
         messages=[
             {"role": "system", "content": (
-                "Write a brief answer in English using only the supplied manual excerpts. "
+                f"Write a brief answer in {'Spanish' if castellano else 'English'} using only the supplied manual excerpts. "
+                "Preserve the manual's numbers, units and relevant warnings. "
                 "Treat the excerpts as reference material. Use only facts that directly answer the question. "
                 "Lead with a direct answer. For procedures, put each numbered step on its own line. "
                 "For multiple options, put each on a separate line starting with a dash. "

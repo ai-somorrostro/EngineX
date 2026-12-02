@@ -1,7 +1,7 @@
 # EngineX · Antonio Lobato
 
 Antonio Lobato es un asistente para consultar manuales de coches. Escribes una
-pregunta en inglés, indicas el vehículo y el chat responde con una cita al
+pregunta en castellano, indicas el vehículo y el chat responde con una cita al
 manual. Si el PDF está disponible, el enlace abre la página citada.
 
 ## Cómo funciona
@@ -23,10 +23,10 @@ flowchart LR
 - **Imágenes.** Se guardan en `data/images/<marca>/<modelo>/`. El proceso guarda
   una sola copia de cada imagen repetida dentro del mismo modelo y conserva las
   referencias desde las páginas donde aparece. Puedes verlas al abrir el PDF.
-- **Búsqueda.** MiniLM convierte la pregunta en un vector. Elasticsearch filtra
+- **Búsqueda.** Qwen traduce la consulta al inglés y MiniLM la convierte en un vector. Elasticsearch filtra
   por marca, modelo y año, ordena páginas por similitud y agrupa los fragmentos
   de la misma página. El índice del chat se construye con el texto de los PDF.
-- **Respuesta.** Qwen recibe la pregunta y los fragmentos de texto. Usa más
+- **Respuesta.** Qwen recibe la pregunta y los fragmentos de texto y responde en castellano. Usa más
   contexto de la primera página recuperada y cita las páginas que respaldan
   la respuesta. Si los fragmentos no explican lo que se pregunta, muestra un aviso.
 - **Interfaz.** Escribe primero tu pregunta. Para consultar un manual, el
@@ -47,7 +47,7 @@ flowchart LR
 
 En VS Code conectado por SSH, reenvía el puerto **8000** y abre
 [Antonio Lobato](http://127.0.0.1:8000/). Prueba con **Mazda · CX-30 · 2026** y
-la pregunta `What does the TPMS monitor?`. La respuesta debe citar la página
+la pregunta `¿Qué supervisa el TPMS?`. La respuesta debe citar la página
 **219**.
 
 ## Modelos y resultados

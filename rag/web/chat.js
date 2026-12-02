@@ -183,7 +183,7 @@ async function guardar(datos) {
 
 function esCatalogo(texto) {
   return /\b(?:l[ií]sta(?:me|r)?|mu[eé]strame|cat[aá]logo|list|rank|top)\b/i.test(texto)
-    && /\b(?:coches|modelos|veh[ií]culos|cars|models|vehicles|potencia|caballos|bhp|horsepower|hp|potentes)\b/i.test(texto);
+    && /\b(?:coches|modelos|veh[ií]culos|cars|models|vehicles|audis|potencia|caballos|bhp|horsepower|hp|potentes)\b/i.test(texto);
 }
 
 async function completarCoche(coche, texto) {
@@ -231,7 +231,8 @@ function respuestaDeManual(r) {
 
 async function contestar(siguiente, texto) {
   if (esCatalogo(texto)) {
-    const datos = await pedir("/catalogo?" + new URLSearchParams({pregunta: texto}));
+    const pregunta = texto.replace(/\baudis\b/gi, "Audi");
+    const datos = await pedir("/catalogo?" + new URLSearchParams({pregunta}));
     return {texto: datos.mensaje, coches: datos.coches};
   }
 
@@ -254,10 +255,9 @@ async function contestar(siguiente, texto) {
 
   const pregunta = siguiente.pendiente;
   const seguimiento = /^(?:and\b|y\b|¿y\b|what about\b)/i.test(pregunta);
-  const conContexto = seguimiento && siguiente.anterior
-    ? `${pregunta}\nPrevious question for context: ${siguiente.anterior}`.slice(0, 1000)
-    : pregunta;
-  const r = await pedir("/chat/respuesta", "POST", {pregunta: conContexto, ...coche});
+  const r = await pedir("/chat/respuesta", "POST", {
+    pregunta, anterior: seguimiento ? siguiente.anterior : "", ...coche,
+  });
   if (r.estado === "elegir_anio") {
     siguiente.eligiendo = true;
     return {texto: "Hay manuales de varios años. ¿Cuál es el tuyo?", anios: r.anios};
