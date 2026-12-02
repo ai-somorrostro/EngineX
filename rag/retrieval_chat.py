@@ -10,33 +10,69 @@ from ollama import Client, ResponseError
 from embeddings.embedder import LocalEmbedder
 
 
-def recuperar_documentos(pregunta, marca, modelo, anio, embedder, url, indice, k=5):
-    """Busca páginas del coche indicado por similitud con la pregunta."""
-    vector = embedder.embed_query(pregunta)
-    consulta = {
-        "size": k,
-        "collapse": {"field": "document_page"},
-        "_source": ["text", "manual", "page"],
-        "query": {"script_score": {
-            "query": {"bool": {"filter": [
-                {"term": {"make": marca}},
-                {"term": {"model": modelo}},
-                {"term": {"year": anio}},
-            ]}},
-            "script": {
-                "source": "cosineSimilarity(params.vector, 'embedding') + 1.0",
-                "params": {"vector": vector},
-            },
-        }},
-    }
+def buscar(url, indice, consulta):
     headers = {"Content-Type": "application/json"}
     if clave := os.getenv("ELASTIC_API_KEY"):
         headers["Authorization"] = f"ApiKey {clave}"
     direccion = f"{url.rstrip('/')}/{quote(indice, safe='')}/_search"
     peticion = Request(direccion, json.dumps(consulta).encode(), headers, method="POST")
     with urlopen(peticion, timeout=30) as respuesta:
-        datos = json.load(respuesta)
-    return [resultado["_source"] for resultado in datos["hits"]["hits"]]
+        return [hit["_source"] for hit in json.load(respuesta)["hits"]["hits"]]
+
+
+def combinar_resultados(semanticos, palabras, k):
+    puntuaciones = {}
+    paginas = {}
+    for resultados in (semanticos, palabras):
+        for puesto, doc in enumerate(resultados, 1):
+            clave = (doc["manual"], doc["page"])
+            puntuaciones[clave] = puntuaciones.get(clave, 0) + 1 / (60 + puesto)
+            paginas.setdefault(clave, doc)
+    orden = sorted(puntuaciones, key=puntuaciones.get, reverse=True)
+    return [paginas[clave] for clave in orden[:k]]
+
+
+def recuperar_documentos(pregunta, marca, modelo, anio, embedder, url, indice, k=5, hibrida=False):
+    """Busca páginas del coche indicado por similitud y, si se pide, por palabras."""
+    vector = embedder.embed_query(pregunta)
+    filtros = [{"term": {campo: valor}} for campo, valor in (
+        ("make", marca), ("model", modelo), ("year", anio),
+    )]
+    consulta = {
+        "size": max(20, k) if hibrida else k,
+        "collapse": {"field": "document_page"},
+        "_source": ["text", "manual", "page"],
+    }
+    semanticos = buscar(url, indice, {**consulta, "query": {"script_score": {
+        "query": {"bool": {"filter": filtros}},
+        "script": {
+            "source": "cosineSimilarity(params.vector, 'embedding') + 1.0",
+            "params": {"vector": vector},
+        },
+    }}})
+    if not hibrida:
+        return semanticos
+
+    palabras = buscar(url, indice, {**consulta, "query": {"bool": {
+        "filter": filtros, "must": [{"match": {"text": pregunta}}],
+    }}})
+    return combinar_resultados(semanticos, palabras, k)
+
+
+def ampliar_contexto(documentos, url, indice):
+    """Añade los otros fragmentos de la primera página recuperada."""
+    if not documentos:
+        return documentos
+    primero = documentos[0]
+    pagina = f"{primero['manual']}:{primero['page']}"
+    fragmentos = buscar(url, indice, {
+        "size": 12,
+        "sort": ["_doc"],
+        "_source": ["text"],
+        "query": {"term": {"document_page": pagina}},
+    })
+    textos = list(dict.fromkeys([doc["text"] for doc in fragmentos] + [primero["text"]]))
+    return [{**primero, "text": "\n".join(textos)[:3500]}, *documentos[1:]]
 
 
 def construir_contexto(documentos):
@@ -94,6 +130,11 @@ def main():
     parser.add_argument("--index", default="enginex-manuales")
     parser.add_argument("--modelo-local", default="qwen2.5vl:7b")
     parser.add_argument("--solo-fragmentos", action="store_true")
+    parser.add_argument("--hibrida", action="store_true", help="Combina MiniLM y palabras clave.")
+    parser.add_argument(
+        "--pagina-completa", action=argparse.BooleanOptionalAction, default=True,
+        help="Añade contexto de la primera página al redactar la respuesta.",
+    )
     args = parser.parse_args()
     embedder = None
 
@@ -114,8 +155,10 @@ def main():
                 embedder = LocalEmbedder()
             try:
                 documentos = recuperar_documentos(
-                    pregunta, marca, modelo, anio, embedder, args.url, args.index,
+                    pregunta, marca, modelo, anio, embedder, args.url, args.index, hibrida=args.hibrida,
                 )
+                if args.pagina_completa and not args.solo_fragmentos:
+                    documentos = ampliar_contexto(documentos, args.url, args.index)
             except HTTPError as error:
                 print(f"Elasticsearch devolvió un error HTTP {error.code}. Revisa el índice y el acceso.")
                 return 1

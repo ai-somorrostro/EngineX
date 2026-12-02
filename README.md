@@ -159,3 +159,21 @@ está en los manuales disponibles, en la búsqueda o en la respuesta.
 Las tres citas fueron de Mazda. La respuesta sobre el volante calefactable
 citó la página correcta, pero explicó el modo automático y dejó fuera el
 encendido manual. Por eso revisamos también el contenido de cada respuesta.
+
+### Audi y contexto de la primera página
+
+Cargamos ocho manuales de Audi en el índice compartido. Al repetir las ocho
+preguntas, todas recuperaron fragmentos, cinco de las seis con respuesta
+citaron la página esperada y las dos sin evidencia quedaron sin responder.
+
+| Cambio probado | Página esperada citada | Encendido manual del volante explicado |
+| --- | ---: | --- |
+| MiniLM | 5/6 | No |
+| MiniLM y palabras clave | 5/6 | No |
+| MiniLM y más texto de la primera página | 5/6 | Sí |
+| Palabras clave y más texto de la primera página | 5/6 | Sí |
+
+La terminal añade por defecto más texto de la primera página para redactar
+la respuesta. La búsqueda por palabras clave se puede probar con
+`--hibrida`. Para comparar las pruebas, ejecuta `python -m rag.evaluar_respuestas`
+y añade `--hibrida`, `--pagina-completa` o las dos opciones.
