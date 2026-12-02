@@ -15,11 +15,12 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
     volumes:
       - kafka_data:/tmp/kraft-combined-logs
@@ -33,7 +34,7 @@ services:
       - prefect_data:/root/.prefect
 
   first-node:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
     environment:
       node.name: first-node
       node.roles: master,data,ingest
@@ -41,14 +42,14 @@ services:
       discovery.seed_hosts: first-node,second-node,third-node
       cluster.initial_master_nodes: first-node,second-node,third-node
       xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9200:9200"
     volumes:
-      - elasticsearch_first_data:/usr/share/elasticsearch/data
+      - elasticsearch9_first_data:/usr/share/elasticsearch/data
 
   second-node:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
     environment:
       node.name: second-node
       node.roles: master,data,ingest
@@ -56,14 +57,14 @@ services:
       discovery.seed_hosts: first-node,second-node,third-node
       cluster.initial_master_nodes: first-node,second-node,third-node
       xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9201:9200"
     volumes:
-      - elasticsearch_second_data:/usr/share/elasticsearch/data
+      - elasticsearch9_second_data:/usr/share/elasticsearch/data
 
   third-node:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
     environment:
       node.name: third-node
       node.roles: master,data,ingest
@@ -71,11 +72,40 @@ services:
       discovery.seed_hosts: first-node,second-node,third-node
       cluster.initial_master_nodes: first-node,second-node,third-node
       xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9202:9200"
     volumes:
-      - elasticsearch_third_data:/usr/share/elasticsearch/data
+      - elasticsearch9_third_data:/usr/share/elasticsearch/data
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.5
+    ports:
+      - "127.0.0.1:5601:5601"
+    volumes:
+      - ./config/elk/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+    depends_on:
+      - first-node
+      - second-node
+      - third-node
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.5.5
+    command: ["logstash", "-f", "/usr/share/logstash/pipeline"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9600:9600"
+    volumes:
+      - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./config/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+    depends_on:
+      - kafka
+      - first-node
+      - second-node
+      - third-node
 
 volumes:
   postgres_data:
@@ -84,3 +114,6 @@ volumes:
   elasticsearch_first_data:
   elasticsearch_second_data:
   elasticsearch_third_data:
+  elasticsearch9_first_data:
+  elasticsearch9_second_data:
+  elasticsearch9_third_data:

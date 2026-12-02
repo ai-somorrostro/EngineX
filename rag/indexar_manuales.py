@@ -45,7 +45,7 @@ def leer_fragmentos(archivo, carpeta):
 def main():
     parser = argparse.ArgumentParser(description="Indexa los manuales Markdown con MiniLM.")
     parser.add_argument("--markdown-dir", type=Path, default=Path("data/markdown"))
-    parser.add_argument("--url", default="http://127.0.0.1:19200")
+    parser.add_argument("--url", default="http://127.0.0.1:9201")
     parser.add_argument("--index", default="enginex-manuales")
     args = parser.parse_args()
     archivos = sorted(args.markdown_dir.glob("*/*.md"))

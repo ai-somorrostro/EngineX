@@ -52,21 +52,86 @@ extraer solo el texto. El flujo usa Prefect y puede publicar los fragmentos
 en Kafka mediante `KAFKA_BOOTSTRAP_SERVERS` y `KAFKA_TOPIC`. Para dejarlo
 escuchando en Prefect, ejecútalo con `--serve`.
 
-## Elasticsearch local
+## Servicios locales en Docker
 
-El clúster de desarrollo tiene tres nodos aptos para ser master y no depende
-de un nodo de arranque fijo. Puedes iniciar cualquier par; por ejemplo:
+El entorno de desarrollo usa Elasticsearch, Kibana y Logstash 9.5.5 en Docker
+Compose. Elasticsearch tiene tres nodos; usa volúmenes `elasticsearch9_*`
+nuevos, separados de los volúmenes del antiguo clúster 8.17. No reutilices
+los volúmenes 8.17 con Elasticsearch 9.5.5.
+
+Arranca todos los servicios desde la raíz del repositorio:
 
 ```sh
-docker compose up -d third-node first-node
+docker compose up -d
+docker compose ps
 ```
 
-El clúster elegirá el master cuando haya quórum. Los nodos se pueden consultar
-en `http://localhost:9200` (first-node), `http://localhost:9201` (second-node)
-y `http://localhost:9202` (third-node). Después de formar el clúster por
-primera vez, elimina `cluster.initial_master_nodes` de los tres servicios
-antes de reiniciarlo. En Linux, Elasticsearch requiere un
-`vm.max_map_count` de al menos `262144` en el host.
+`docker compose up -d` arranca todo el proyecto: los servicios de datos y
+Prefect, además de Kafka, los tres nodos Elasticsearch, Kibana y Logstash.
+También puedes pedir solo una parte:
+
+```sh
+# Solo los tres nodos Elasticsearch
+docker compose up -d first-node second-node third-node
+
+# Kibana y Logstash; Compose arranca también sus dependencias:
+# los tres nodos Elasticsearch y Kafka
+docker compose up -d kibana logstash
+```
+
+Los tres nodos Elasticsearch pueden ser master. En un clúster nuevo, la
+configuración declara los tres como posibles masters iniciales, así que hace
+falta quórum: **al menos dos de los tres nodos** para elegir el primer master.
+Si arrancas solo uno, no podrá formar el clúster y Elasticsearch puede quedarse
+esperando un master; su API no estará disponible. Una vez formado, dos nodos
+mantienen el quórum si el tercero está parado. Para el uso normal, arranca los
+tres:
+
+```sh
+docker compose up -d first-node second-node third-node
+```
+
+Si el clúster ya está funcionando y solo reinicias un nodo, puedes iniciarlo
+individualmente; se unirá al clúster existente. En cambio, no intentes arrancar
+un único nodo para iniciar desde cero un clúster cuyos otros dos nodos están
+parados.
+
+Compose respeta el orden de `depends_on`, pero eso solo indica que un servicio
+debe arrancarse después de sus dependencias; no garantiza que ya estén listas
+para aceptar conexiones. Comprueba el estado con `docker compose ps` y espera
+a que Elasticsearch responda, por ejemplo:
+
+```sh
+curl "http://127.0.0.1:9201/_cluster/health?wait_for_status=yellow&timeout=60s"
+```
+
+URLs desde el equipo anfitrión:
+
+| Servicio | URL |
+| --- | --- |
+| Elasticsearch (first-node) | `http://127.0.0.1:9200` |
+| Elasticsearch (second-node) | `http://127.0.0.1:9201` |
+| Elasticsearch (third-node) | `http://127.0.0.1:9202` |
+| Kibana | `http://127.0.0.1:5601` |
+| Logstash HTTP input | `http://127.0.0.1:8080` |
+| Logstash API | `http://127.0.0.1:9600` |
+
+Para indexar y buscar, los comandos Python usan por defecto
+`http://127.0.0.1:9201`. Los procesos dentro de Compose, como Logstash, usan
+los nombres de servicio (`first-node`, `kafka`) y sus puertos internos.
+Kafka publica `localhost:9092` para clientes del anfitrión y `kafka:29092`
+para clientes de Docker.
+
+El antiguo clúster nativo de `stack/` no hace falta para el uso diario. Se
+puede dejar instalado como respaldo/laboratorio; conviene dejarlo parado para
+no reservar memoria. Sus nodos Elasticsearch usan los puertos 9210–9212, pero
+su Kibana comparte el puerto 5601 con el Kibana de Docker. En Linux,
+Elasticsearch requiere `vm.max_map_count` de al menos `262144` en el host.
+Para detener los servicios al acabar:
+
+```sh
+docker compose stop
+```
 
 ## Modelo de embeddings
 
@@ -115,8 +180,9 @@ El código sigue el orden de la práctica de clase. Primero
 Elasticsearch busca por similitud en el manual del coche.
 Después `construir_contexto()` muestra el texto, el manual y la página.
 
-El índice de prueba se llama `enginex-manuales`. Cárgalo una vez con
-`rag.indexar_manuales` después del chunking. Si estás en una copia de
+El índice de prueba se llama `enginex-manuales`. Cárgalo con
+`python -m rag.indexar_manuales` después del chunking o al crear un clúster
+Docker nuevo. Si estás en una copia de
 trabajo y los Markdown están en otra carpeta, pasa su ruta al cargador
 con `--markdown-dir`. Puedes indicar otro servidor
 con `--url` y otro índice con `--index`. Si el servidor pide una API key,
