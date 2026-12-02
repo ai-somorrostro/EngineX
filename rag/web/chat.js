@@ -12,7 +12,7 @@ const chatVacio = () => ({
 let id = crypto.randomUUID();
 let chat = chatVacio();
 let ocupado = false;
-let marcas;
+let cochesCatalogo;
 
 async function pedir(ruta, metodo = "GET", datos) {
   const r = await fetch(ruta, {
@@ -120,7 +120,6 @@ function mostrarMensaje(mensaje, activo) {
 function mostrarChat() {
   panel.replaceChildren(...chat.mensajes.map((m, i) => mostrarMensaje(m, i === chat.mensajes.length - 1)));
   porId("borrar").hidden = !chat.revision;
-  porId("cambiar").hidden = !chat.coche.marca;
   const vehiculo = [chat.coche.marca, chat.coche.modelo, chat.coche.anio].filter(Boolean).join(" · ");
   porId("vehiculo").textContent = vehiculo;
   porId("vehiculo").hidden = !vehiculo;
@@ -163,7 +162,7 @@ async function listarChats() {
 async function operar(accion, mensaje = "") {
   if (ocupado) return;
   ocupado = true;
-  for (const idControl of ["enviar", "nuevo", "borrar", "cambiar"]) porId(idControl).disabled = true;
+  for (const idControl of ["enviar", "nuevo", "borrar"]) porId(idControl).disabled = true;
   aviso(mensaje);
   try {
     await accion();
@@ -172,7 +171,7 @@ async function operar(accion, mensaje = "") {
     aviso(error.message, true);
   } finally {
     ocupado = false;
-    for (const idControl of ["enviar", "nuevo", "borrar", "cambiar"]) porId(idControl).disabled = false;
+    for (const idControl of ["enviar", "nuevo", "borrar"]) porId(idControl).disabled = false;
   }
 }
 
@@ -207,21 +206,58 @@ function esPregunta(texto) {
   return /[¿?]|^(?:(?:y|and)\s+)?(?:c[oó]mo|qu[eé]|cu[aá]ndo|d[oó]nde|cu[aá]l(?:es)?|cu[aá]nt[oa]s?|por qu[eé]|how|what|when|where|why|which)\b/i.test(texto);
 }
 
-async function marcasDisponibles() {
-  if (!marcas) {
-    const datos = await pedir("/catalogo");
-    marcas = [...new Set(datos.coches.map(f => f.marca))].sort((a, b) => b.length - a.length);
-  }
-  return marcas;
+async function obtenerCatalogo() {
+  if (!cochesCatalogo) cochesCatalogo = (await pedir("/catalogo")).coches;
+  return cochesCatalogo;
 }
 
-async function cocheEnPregunta(texto) {
-  const entrada = /\b(?:de (?:un |una |mi |el |la )?|del |en (?:un |una |mi |el |la )?|para (?:un |una |mi |el |la )?|in (?:a |an |my |the )?|on (?:a |an |my |the )?|for (?:a |an |my |the )?)(?=([^?¿]+))/gi;
-  const candidatos = [...texto.matchAll(entrada)].map(trozo => trozo[1].trim());
-  if (!candidatos.length) return "";
-  const catalogo = await marcasDisponibles();
-  return candidatos.find(datos =>
-    catalogo.some(m => datos.toLowerCase().startsWith(m.toLowerCase() + " "))) || "";
+async function marcasDisponibles() {
+  return [...new Set((await obtenerCatalogo()).map(coche => coche.marca))]
+    .sort((a, b) => b.length - a.length);
+}
+
+const escaparPatron = texto => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+async function cocheMencionado(texto, marcaActiva) {
+  const coches = await obtenerCatalogo();
+  const soloModelo = !esPregunta(texto);
+  const coincidencias = [];
+  for (const {marca, modelo} of coches) {
+    const patronModelo = modelo.split(/[-\s]+/).map(escaparPatron).join("[-\\s]*");
+    const patron = new RegExp(
+      `\\b${escaparPatron(marca)}[\\s,·-]+${patronModelo}(?![\\p{L}\\p{N}-])`, "giu",
+    );
+    for (const encontrada of texto.matchAll(patron)) {
+      coincidencias.push({marca, modelo, ...ubicarCoche(texto, encontrada)});
+    }
+    if (marcaActiva.toLowerCase() !== marca.toLowerCase()) continue;
+    if (soloModelo) {
+      const abreviado = texto.match(new RegExp(`^${patronModelo}(?![\\p{L}\\p{N}-])`, "iu"));
+      if (abreviado) {
+        const ubicacion = ubicarCoche(texto, abreviado);
+        if (!/[\p{L}\p{N}]/u.test(texto.slice(ubicacion.fin))) {
+          coincidencias.push({marca, modelo, ...ubicacion});
+        }
+      }
+    } else if (/[A-Z]/i.test(modelo) && /\d/.test(modelo)) {
+      const abreviado = new RegExp(
+        `(?<=\\b(?:en|para|de) (?:el |un |mi )?)${patronModelo}(?![\\p{L}\\p{N}-])`, "giu",
+      );
+      for (const encontrada of texto.matchAll(abreviado)) {
+        coincidencias.push({marca, modelo, ...ubicarCoche(texto, encontrada)});
+      }
+    }
+  }
+  coincidencias.sort((a, b) => b.inicio - a.inicio || b.fin - a.fin);
+  return coincidencias[0];
+}
+
+function ubicarCoche(texto, coincidencia) {
+  const inicio = coincidencia.index;
+  const finModelo = inicio + coincidencia[0].length;
+  const siguiente = texto.slice(finModelo);
+  const anio = siguiente.match(/^[\s,·]+(?:(?:de(?:l año)?|from|year)\s+)?((?:19\d{2}|20\d{2}|2100)\b)/i);
+  return {inicio, fin: finModelo + (anio?.[0].length || 0), anio: anio?.[1] || ""};
 }
 
 async function completarCoche(coche, texto) {
@@ -278,12 +314,17 @@ async function contestar(siguiente, texto) {
 
   const coche = siguiente.coche;
   const sinAnio = sinAnioExplicito.test(texto);
-  if (siguiente.eligiendo && !esPregunta(texto)) {
-    await completarCoche(coche, texto);
+  const mencionado = sinAnio || /^\d{4}$/.test(texto) ? null : await cocheMencionado(texto, coche.marca);
+  if (mencionado) {
+    const {marca, modelo, anio, fin} = mencionado;
+    const esConsulta = esPregunta(texto) || /[\p{L}\p{N}]/u.test(texto.slice(fin));
+    if (esConsulta) siguiente.pendiente = texto;
+    const datos = [marca, modelo, anio].filter(Boolean).join(" ");
+    if (await completarCoche(coche, datos)) siguiente.anterior = "";
+  } else if (siguiente.eligiendo && !esPregunta(texto)) {
+    if (await completarCoche(coche, texto)) siguiente.anterior = "";
   } else {
     siguiente.pendiente = texto;
-    const indicado = await cocheEnPregunta(texto);
-    if (indicado && await completarCoche(coche, indicado)) siguiente.anterior = "";
   }
 
   if (!coche.marca || !coche.modelo || (coche.anio === null && !sinAnio)) {
@@ -358,16 +399,6 @@ porId("nuevo").addEventListener("click", () => operar(async () => {
   seleccionar(crypto.randomUUID(), chatVacio());
   await listarChats();
   campo.focus();
-}));
-porId("cambiar").addEventListener("click", () => operar(async () => {
-  if (chat.mensajes.length === 300) throw new Error("Abre un chat nuevo para consultar otro coche.");
-  const siguiente = structuredClone(chat);
-  siguiente.coche = cocheVacio();
-  siguiente.anterior = "";
-  siguiente.pendiente = "";
-  siguiente.eligiendo = true;
-  siguiente.mensajes.push({rol: "asistente", texto: preguntarDatos(siguiente.coche)});
-  await guardar(siguiente);
 }));
 porId("borrar").addEventListener("click", () => {
   if (ocupado || !confirm("¿Borrar esta conversación y sus mensajes?")) return;

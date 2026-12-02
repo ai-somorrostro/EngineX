@@ -31,7 +31,8 @@ flowchart TD
   responder, el chat muestra un aviso.
 - **Interfaz.** Escribe primero tu pregunta. Para consultar un manual, el
   chat pide marca, modelo y año y recuerda el coche durante la conversación.
-  Con «sin año» puedes ver los años disponibles.
+  Para cambiar de vehículo, escribe el nuevo coche en el chat. Con «sin año»
+  puedes ver los años disponibles.
 - **Conversaciones.** La lista lateral permite crear, reabrir y borrar chats.
   Se guardan en Elasticsearch y se asocian al navegador que los creó.
 - **Respuestas visuales.** Los procedimientos aparecen como pasos numerados.
