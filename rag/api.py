@@ -1,11 +1,13 @@
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 from threading import Lock
 from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 from ollama import ResponseError
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -105,3 +107,7 @@ def consultar_historial(limite: Annotated[int, Query(ge=1, le=100)] = 20):
     except (URLError, TimeoutError) as error:
         raise HTTPException(503, "No se pudo conectar al historial.") from error
     return [EntradaHistorial(id=item["_id"], **item["_source"]) for item in datos["hits"]["hits"]]
+
+@app.get("/", include_in_schema=False)
+def interfaz():
+    return FileResponse(Path(__file__).with_name("web") / "index.html", media_type="text/html")
