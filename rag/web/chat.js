@@ -316,13 +316,28 @@ async function contestar(siguiente, texto) {
   const sinAnio = sinAnioExplicito.test(texto);
   const mencionado = sinAnio || /^\d{4}$/.test(texto) ? null : await cocheMencionado(texto, coche.marca);
   if (mencionado) {
+    const ultima = siguiente.ultima || siguiente.anterior;
+    const marcaAnterior = coche.marca;
     const {marca, modelo, anio, fin} = mencionado;
     const esConsulta = esPregunta(texto) || /[\p{L}\p{N}]/u.test(texto.slice(fin));
     if (esConsulta) siguiente.pendiente = texto;
     const datos = [marca, modelo, anio].filter(Boolean).join(" ");
-    if (await completarCoche(coche, datos)) siguiente.anterior = "";
+    if (await completarCoche(coche, datos)) {
+      if (!esConsulta && !siguiente.pendiente && ultima) {
+        const vehiculoAnterior = await cocheMencionado(ultima, marcaAnterior);
+        const pregunta = vehiculoAnterior
+          ? ultima.slice(0, vehiculoAnterior.inicio)
+              .replace(/\b(?:de|del|en|para|in|on|for)\s+(?:(?:un|una|mi|el|la|a|an|my|the)\s+)?$/i, "")
+              .trimEnd() + ultima.slice(vehiculoAnterior.fin)
+          : ultima;
+        siguiente.pendiente = pregunta.trim();
+        siguiente.anterior = siguiente.contexto_ultima || "";
+      } else {
+        siguiente.anterior = "";
+      }
+    }
   } else if (siguiente.eligiendo && !esPregunta(texto)) {
-    if (await completarCoche(coche, texto)) siguiente.anterior = "";
+    if (await completarCoche(coche, texto) && !/^\d{4}$/.test(texto)) siguiente.anterior = "";
   } else {
     siguiente.pendiente = texto;
   }
@@ -343,14 +358,13 @@ async function contestar(siguiente, texto) {
       }
       coche.anio = anios[0];
     }
-    return {texto: `Coche actualizado: ${coche.marca} ${coche.modelo}${coche.anio ? " de " + coche.anio : ""}.`};
+    return {texto: "¿Qué quieres consultar sobre este coche?"};
   }
 
   const pregunta = siguiente.pendiente;
   const seguimiento = /^(?:and\b|y\b|¿y\b|what about\b)/i.test(pregunta);
-  const r = await pedir("/chat/respuesta", "POST", {
-    pregunta, anterior: seguimiento ? siguiente.anterior : "", ...coche,
-  });
+  const contexto = seguimiento ? siguiente.anterior : "";
+  const r = await pedir("/chat/respuesta", "POST", {pregunta, anterior: contexto, ...coche});
   if (r.estado === "elegir_anio") {
     siguiente.eligiendo = true;
     return {texto: "Hay manuales de varios años. ¿Cuál es el tuyo?", anios: r.anios};
@@ -360,6 +374,8 @@ async function contestar(siguiente, texto) {
     return respuestaDeManual(r);
   }
   coche.anio = r.anio;
+  siguiente.ultima = pregunta;
+  siguiente.contexto_ultima = contexto;
   if (!seguimiento || !siguiente.anterior) siguiente.anterior = pregunta;
   siguiente.pendiente = "";
   return respuestaDeManual(r);

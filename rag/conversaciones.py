@@ -51,6 +51,8 @@ class Chat(BaseModel):
     pendiente: Texto = ""
     eligiendo: bool = False
     anterior: Texto = ""
+    ultima: Texto = ""
+    contexto_ultima: Texto = ""
     revision: int = Field(default=0, ge=0)
 
 
