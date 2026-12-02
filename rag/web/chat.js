@@ -137,11 +137,14 @@ function seleccionar(chatId, datos) {
   campo.value = "";
   localStorage.setItem("enginex.activo", id);
   mostrarChat();
+  panel.scrollTop = panel.scrollHeight;
 }
 
 async function listarChats() {
   const resultados = await pedir("/conversaciones");
-  porId("chats").replaceChildren(...resultados.map(item => {
+  const lista = porId("chats");
+  const desplazamiento = lista.scrollTop;
+  lista.replaceChildren(...resultados.map(item => {
     const li = elemento("li");
     const boton = elemento("button", item.titulo || "Nuevo chat");
     boton.className = "secundario";
@@ -154,12 +157,13 @@ async function listarChats() {
     li.append(boton);
     return li;
   }));
+  lista.scrollTop = desplazamiento;
 }
 
 async function operar(accion, mensaje = "") {
   if (ocupado) return;
   ocupado = true;
-  porId("enviar").disabled = porId("nuevo").disabled = porId("borrar").disabled = true;
+  for (const idControl of ["enviar", "nuevo", "borrar", "cambiar"]) porId(idControl).disabled = true;
   aviso(mensaje);
   try {
     await accion();
@@ -168,7 +172,7 @@ async function operar(accion, mensaje = "") {
     aviso(error.message, true);
   } finally {
     ocupado = false;
-    porId("enviar").disabled = porId("nuevo").disabled = porId("borrar").disabled = false;
+    for (const idControl of ["enviar", "nuevo", "borrar", "cambiar"]) porId(idControl).disabled = false;
   }
 }
 
@@ -176,7 +180,6 @@ async function guardar(datos) {
   const r = await pedir("/conversaciones/" + id, "PUT", datos);
   seleccionar(id, r);
   await listarChats();
-  panel.lastElementChild?.scrollIntoView({block: "nearest"});
   campo.focus({preventScroll: true});
 }
 
@@ -201,14 +204,16 @@ async function marcasDisponibles() {
 }
 
 async function cocheEnPregunta(texto) {
-  const trozo = texto.match(/\b(?:de (?:un |una |mi |el |la )?|del |en (?:un |una |mi |el |la )?|para (?:un |una |mi |el |la )?|in (?:a |an |my |the )?|on (?:a |an |my |the )?|for (?:a |an |my |the )?)([^?¿]+)[?\s]*$/i);
-  if (!trozo) return "";
-  const datos = trozo[1].trim();
+  const entrada = /\b(?:de (?:un |una |mi |el |la )?|del |en (?:un |una |mi |el |la )?|para (?:un |una |mi |el |la )?|in (?:a |an |my |the )?|on (?:a |an |my |the )?|for (?:a |an |my |the )?)(?=([^?¿]+))/gi;
+  const candidatos = [...texto.matchAll(entrada)].map(trozo => trozo[1].trim());
+  if (!candidatos.length) return "";
   const catalogo = await marcasDisponibles();
-  return catalogo.some(m => datos.toLowerCase().startsWith(m.toLowerCase() + " ")) ? datos : "";
+  return candidatos.find(datos =>
+    catalogo.some(m => datos.toLowerCase().startsWith(m.toLowerCase() + " "))) || "";
 }
 
 async function completarCoche(coche, texto) {
+  const anterior = {...coche};
   const numero = texto.match(patronAnio);
   const nombre = texto.replace(patronAnio, "").trim()
     .replace(/\s+(?:de(?:l año)?|from|year)$/i, "")
@@ -222,13 +227,16 @@ async function completarCoche(coche, texto) {
       const fabricante = marca || nombre.split(/[\s,]+/)[0];
       coche.marca = fabricante;
       coche.modelo = nombre.slice(fabricante.length).replace(/^[\s,·]+/, "");
-      coche.anio = null;
     } else {
       coche.modelo = nombre;
-      coche.anio = null;
     }
   }
+  const normalizar = valor => valor.toLowerCase().replace(/[-\s]/g, "");
+  const mismoModelo = normalizar(anterior.marca) === normalizar(coche.marca)
+    && normalizar(anterior.modelo).replace(/^mazda(?=3$)/, "") === normalizar(coche.modelo).replace(/^mazda(?=3$)/, "");
+  if (!mismoModelo) coche.anio = null;
   if (numero) coche.anio = Number(numero[0]);
+  return !mismoModelo || coche.anio !== anterior.anio;
 }
 
 function preguntarDatos(coche) {
@@ -263,7 +271,7 @@ async function contestar(siguiente, texto) {
   } else {
     siguiente.pendiente = texto;
     const indicado = await cocheEnPregunta(texto);
-    if (indicado) await completarCoche(coche, indicado);
+    if (indicado && await completarCoche(coche, indicado)) siguiente.anterior = "";
   }
 
   if (!coche.marca || !coche.modelo || (coche.anio === null && !sinAnio)) {
@@ -272,7 +280,17 @@ async function contestar(siguiente, texto) {
   }
   siguiente.eligiendo = false;
   if (!siguiente.pendiente) {
-    return {texto: "Coche guardado para este chat. ¿Qué quieres consultar?"};
+    if (coche.anio === null) {
+      const anios = await pedir("/chat/anios?" + new URLSearchParams({marca: coche.marca, modelo: coche.modelo}));
+      if (anios.length !== 1) {
+        siguiente.eligiendo = true;
+        return anios.length
+          ? {texto: "Hay manuales de varios años. ¿Cuál es el tuyo?", anios}
+          : {texto: "Indica el año del coche. No encontré años disponibles en el índice para ese modelo."};
+      }
+      coche.anio = anios[0];
+    }
+    return {texto: `Coche actualizado: ${coche.marca} ${coche.modelo}${coche.anio ? " de " + coche.anio : ""}.`};
   }
 
   const pregunta = siguiente.pendiente;
@@ -303,6 +321,7 @@ function enviar(texto) {
     siguiente.titulo ||= texto.slice(0, 80);
     siguiente.mensajes.push({rol: "usuario", texto});
     panel.append(mostrarMensaje({rol: "usuario", texto}));
+    panel.scrollTop = panel.scrollHeight;
     try {
       siguiente.mensajes.push({rol: "asistente", ...await contestar(siguiente, texto)});
       await guardar(siguiente);
@@ -333,6 +352,7 @@ porId("cambiar").addEventListener("click", () => operar(async () => {
   const siguiente = structuredClone(chat);
   siguiente.coche = cocheVacio();
   siguiente.anterior = "";
+  siguiente.pendiente = "";
   siguiente.eligiendo = true;
   siguiente.mensajes.push({rol: "asistente", texto: preguntarDatos(siguiente.coche)});
   await guardar(siguiente);

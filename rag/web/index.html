@@ -7,22 +7,22 @@
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10141b; color: #eef2f8; }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100dvh; display: grid; grid-template-columns: 16rem minmax(0, 1fr); }
+    body { margin: 0; height: 100dvh; overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: 16rem minmax(0, 1fr); }
     button, textarea { font: inherit; }
     button { border: 0; border-radius: .55rem; padding: .65rem .85rem; background: #6de1be; color: #101b17; font-weight: 650; cursor: pointer; }
     button:disabled { opacity: .6; cursor: wait; }
     button.secundario { background: #263141; color: inherit; }
     :focus-visible { outline: 2px solid #6de1be; outline-offset: 3px; }
-    aside { padding: 1.25rem 1rem; background: #171d26; border-right: 1px solid #303a4b; }
+    aside { display: flex; flex-direction: column; min-height: 0; padding: 1.25rem 1rem; background: #171d26; border-right: 1px solid #303a4b; }
     aside h2 { font-size: .95rem; margin: 1.5rem 0 .65rem; color: #bec9d8; }
-    #chats { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
+    #chats { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     #chats button { width: 100%; text-align: left; overflow-wrap: anywhere; }
     #chats [aria-current="true"] { box-shadow: inset 3px 0 #6de1be; }
-    main { width: min(100% - 2rem, 50rem); margin: 0 auto; display: flex; flex-direction: column; min-height: 100dvh; }
-    header { display: flex; justify-content: space-between; align-items: start; gap: .75rem; padding: 1.5rem 0 .75rem; }
+    main { width: min(100% - 2rem, 50rem); margin: 0 auto; display: flex; flex-direction: column; min-height: 0; }
+    header { flex-shrink: 0; display: flex; justify-content: space-between; align-items: start; gap: .75rem; padding: 1.5rem 0 .75rem; }
     h1 { margin: 0; font-size: clamp(1.45rem, 5vw, 2.2rem); }
     #vehiculo { margin: .25rem 0 0; color: #c1ccdb; }
-    #mensajes { display: grid; gap: 1rem; margin: 1rem 0; }
+    #mensajes { flex: 1 1 0; min-height: 0; display: grid; align-content: start; gap: 1rem; overflow-y: auto; overscroll-behavior: contain; padding: .5rem .3rem .75rem; }
     article { max-width: 100%; padding: 1rem 1.15rem; background: #191f29; border: 1px solid #354050; border-radius: .85rem; overflow-wrap: anywhere; line-height: 1.55; }
     article.usuario { justify-self: end; max-width: 88%; background: #1d3836; border-color: #3a625c; }
     article p { margin: .45rem 0; }
@@ -32,16 +32,15 @@
     figure { margin: .6rem 0; color: #bec9d8; }
     figure img { width: 100%; max-height: 14rem; object-fit: contain; background: white; border-radius: .5rem; }
     .anios { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
-    footer { margin-top: auto; position: sticky; bottom: 0; padding: .7rem 0 1rem; background: #10141b; }
+    footer { flex-shrink: 0; padding: .7rem 0 1rem; background: #10141b; }
     form { display: flex; gap: .65rem; align-items: end; }
-    textarea { flex: 1; min-width: 0; min-height: 3rem; padding: .75rem; border: 1px solid #566478; border-radius: .6rem; background: #171d26; color: inherit; resize: vertical; }
+    textarea { flex: 1; min-width: 0; min-height: 3rem; padding: .75rem; border: 1px solid #566478; border-radius: .6rem; background: #171d26; color: inherit; resize: vertical; max-height: 22dvh; }
     #estado { margin: .45rem 0 0; min-height: 1.3rem; color: #bec9d8; }
     #estado.error { color: #ffb6ab; }
     @media (max-width: 42rem) {
-      body { grid-template-columns: minmax(0, 1fr); }
+      body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
       aside { border-right: 0; border-bottom: 1px solid #303a4b; }
       #chats { max-height: 8rem; overflow-y: auto; }
-      main { min-height: 75dvh; }
     }
   </style>
   <script src="/chat.js" defer></script>

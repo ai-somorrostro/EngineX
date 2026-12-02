@@ -136,6 +136,32 @@ def abrir_manual(marca: str, nombre: str):
     return FileResponse(archivo, media_type="application/pdf")
 
 
+def manuales_del_modelo(url, indice, marca, modelo):
+    manuales = {}
+    compacto = modelo.replace("-", "")
+    alias_mazda = marca == "mazda" and modelo in {"3", "mazda-3", "mazda3"}
+    for coche, _ in listar_coches(url, indice, marca):
+        nombre = coche["model"]
+        es_mazda3 = alias_mazda and (
+            nombre in {"3", "mazda-3", "mazda3"} or nombre.startswith(("mazda3-", "mazda-3-"))
+        )
+        if nombre.replace("-", "") == compacto or es_mazda3:
+            manuales.setdefault(coche["year"], set()).add(nombre)
+    return manuales
+
+
+@app.get("/chat/anios", response_model=list[int])
+def anios_chat(marca: Texto, modelo: Texto):
+    try:
+        manuales = manuales_del_modelo(
+            url_elasticsearch(), os.getenv("ELASTIC_INDEX", "enginex-manuales"),
+            marca.lower(), "-".join(modelo.lower().split()),
+        )
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
+    return sorted(manuales, reverse=True)
+
+
 def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Respuesta | ElegirAnio:
     modelo = "-".join(datos.modelo.lower().split())
     marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
@@ -145,19 +171,8 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
     consulta = datos.pregunta
     try:
         anio = datos.anio
-        alias_mazda = marca == "mazda" and modelo in {"3", "mazda-3", "mazda3"}
-        modelo_compacto = modelo.replace("-", "")
-        if anio is None or alias_mazda or any(c.isdigit() for c in modelo):
-            manuales = {}
-            for coche, _ in listar_coches(url, indice, marca):
-                nombre = coche["model"]
-                es_mazda3 = alias_mazda and (
-                    nombre in {"3", "mazda-3", "mazda3"}
-                    or nombre.startswith(("mazda3-", "mazda-3-"))
-                )
-                if nombre.replace("-", "") == modelo_compacto or es_mazda3:
-                    manuales.setdefault(coche["year"], set()).add(nombre)
-
+        if anio is None or any(c.isdigit() for c in modelo):
+            manuales = manuales_del_modelo(url, indice, marca, modelo)
             if anio is None and len(manuales) > 1:
                 return ElegirAnio(anios=sorted(manuales, reverse=True))
             if anio is None and manuales:
