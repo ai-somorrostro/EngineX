@@ -1,7 +1,13 @@
 import argparse
 
 from embeddings.embedder import LocalEmbedder
-from rag.retrieval_chat import SIN_EVIDENCIA, ampliar_contexto, generar_respuesta, recuperar_documentos
+from rag.retrieval_chat import (
+    MODELO_LOCAL,
+    SIN_EVIDENCIA,
+    ampliar_contexto,
+    generar_respuesta,
+    recuperar_documentos,
+)
 
 # Pregunta, marca, modelo, año y página esperada. None indica falta de evidencia.
 PREGUNTAS = [
@@ -20,7 +26,7 @@ def main():
     parser = argparse.ArgumentParser(description="Prueba respuestas y citas de Antonio Lobato.")
     parser.add_argument("--url", default="http://127.0.0.1:9201")
     parser.add_argument("--index", default="enginex-manuales")
-    parser.add_argument("--modelo-local", default="qwen2.5vl:7b")
+    parser.add_argument("--modelo-local", default=MODELO_LOCAL)
     parser.add_argument("--hibrida", action="store_true")
     parser.add_argument("--pagina-completa", action="store_true")
     args = parser.parse_args()

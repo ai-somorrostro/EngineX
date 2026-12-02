@@ -200,7 +200,9 @@ información para responder.
 python -m rag.retrieval_chat --url http://127.0.0.1:9201 --index enginex-manuales
 ```
 
-Por defecto usa el modelo local `qwen2.5vl:7b` con texto. Usa
+El chat usa `qwen3.8:27b` con texto. Para descargarlo en Ollama, ejecuta
+`ollama pull qwen3.8:27b`. En la terminal puedes elegir otro con
+`--modelo-local`. Usa
 `--solo-fragmentos` para ver qué recuperó el buscador antes de generar la
 respuesta. En la prueba con el Mazda CX-30 de 2026, el TPMS se explicó
 citando la página 219. Para el cambio de frenos, el programa indicó que las
@@ -289,8 +291,8 @@ fragmentos de Elasticsearch.
 El tiempo cubre la evaluación completa, incluida la búsqueda. Ambos modelos
 recuperaron las seis páginas esperadas. El de 3B omitió la cita esperada
 del líquido limpiaparabrisas y respondió al cambio de frenos sin que las
-páginas incluyeran el procedimiento. Por eso mantenemos `qwen2.5vl:7b`
-para redactar con texto.
+páginas incluyeran el procedimiento. En esa primera comparativa elegimos el
+modelo de 7B.
 
 ```sh
 python -m rag.evaluar_respuestas --pagina-completa --modelo-local qwen2.5vl:7b
@@ -299,7 +301,7 @@ python -m rag.evaluar_respuestas --pagina-completa --modelo-local qwen2.5:3b
 
 ## API e historial
 
-Levanta la API desde el clúster:
+Levanta la API desde el clúster. Puedes elegir otro modelo con `OLLAMA_MODEL`:
 
 ```sh
 python -m uvicorn rag.api:app --host 127.0.0.1 --port 8000

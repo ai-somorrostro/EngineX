@@ -11,6 +11,8 @@ from ollama import Client, ResponseError
 
 from embeddings.embedder import LocalEmbedder
 
+MODELO_LOCAL = "qwen3.8:27b"
+
 
 def consultar_elasticsearch(url, indice, consulta):
     headers = {"Content-Type": "application/json"}
@@ -142,6 +144,12 @@ def responder_con_fuentes(pregunta, documentos, modelo):
         },
         "required": ["respuesta", "fuentes"],
     }
+    opciones = {"temperature": 0, "num_predict": 350}
+    ajustes = {}
+    if modelo.split(":", 1)[0] == "qwen3.8":
+        opciones["num_ctx"] = 8192
+        ajustes["think"] = False
+
     resultado = Client(timeout=90).chat(
         model=modelo,
         messages=[
@@ -155,7 +163,8 @@ def responder_con_fuentes(pregunta, documentos, modelo):
             {"role": "user", "content": f"Question: {pregunta}\n\nExcerpts:\n{construir_contexto(documentos)}"},
         ],
         format=esquema,
-        options={"temperature": 0, "num_predict": 350},
+        options=opciones,
+        **ajustes,
     )
     datos = json.loads(resultado.message.content)
     texto = datos["respuesta"].strip()
@@ -200,7 +209,7 @@ def main():
     parser = argparse.ArgumentParser(description="Busca fragmentos de los manuales de EngineX.")
     parser.add_argument("--url", default="http://127.0.0.1:9201")
     parser.add_argument("--index", default="enginex-manuales")
-    parser.add_argument("--modelo-local", default="qwen2.5vl:7b")
+    parser.add_argument("--modelo-local", default=MODELO_LOCAL)
     parser.add_argument("--solo-fragmentos", action="store_true")
     parser.add_argument("--hibrida", action="store_true", help="Combina MiniLM y palabras clave.")
     parser.add_argument(
