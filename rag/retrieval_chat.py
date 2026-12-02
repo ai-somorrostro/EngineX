@@ -1,6 +1,8 @@
 import argparse
 import json
+import logging
 import os
+import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -167,6 +169,25 @@ def generar_respuesta(pregunta, documentos, modelo):
     return texto + "\n\nSources:\n" + "\n".join(referencias)
 
 
+def elegir_herramienta(pregunta):
+    texto = pregunta.casefold().strip()
+    if re.search(r"\b(cars|models|manuals|coches|modelos|manuales)\b", texto) and re.search(
+        r"\b(list|available|do you have|catalog|disponibles|lista)\b", texto
+    ):
+        return "catalogo"
+    return "manual"
+
+
+def mostrar_catalogo(coches, pregunta=""):
+    marcas = {coche["make"] for coche, _ in coches}
+    mencionadas = {marca for marca in marcas if re.search(rf"\b{re.escape(marca)}\b", pregunta.casefold())}
+    resultados = [
+        f"{coche['make']} {coche['model']} {coche['year']}: {total} fragmentos"
+        for coche, total in coches if not mencionadas or coche["make"] in mencionadas
+    ]
+    print("\n".join(resultados) or "No hay manuales para esa marca.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Busca fragmentos de los manuales de EngineX.")
     parser.add_argument("--url", default="http://127.0.0.1:19200")
@@ -180,22 +201,35 @@ def main():
     )
     parser.add_argument("--listar-coches", nargs="?", const="", metavar="MARCA",
                         help="Muestra modelos y años del índice. Puedes indicar una marca.")
+    parser.add_argument("--traza", action="store_true", help="Muestra la herramienta elegida y el resultado.")
     args = parser.parse_args()
+    logging.basicConfig(format="%(message)s")
+    traza = logging.getLogger("enginex.agente")
+    traza.setLevel(logging.INFO if args.traza else logging.WARNING)
     if args.listar_coches is not None:
         try:
             coches = list(listar_coches(args.url, args.index, args.listar_coches))
         except (URLError, TimeoutError) as error:
             print(f"No se pudo consultar el catálogo de Elasticsearch: {error}")
             return 1
-        for coche, total in coches:
-            print(f"{coche['make']} {coche['model']} {coche['year']}: {total} fragmentos")
-        if not coches:
-            print("No hay manuales para esa marca.")
+        mostrar_catalogo(coches)
         return 0
     embedder = None
 
     try:
         while pregunta := input("Pregunta en inglés (Enter para salir): ").strip():
+            herramienta = elegir_herramienta(pregunta)
+            traza.info("Herramienta elegida: %s", herramienta)
+            if herramienta == "catalogo":
+                try:
+                    coches = list(listar_coches(args.url, args.index))
+                    mostrar_catalogo(coches, pregunta)
+                    traza.info("Catálogo consultado: %s combinaciones en el índice", len(coches))
+                except (URLError, TimeoutError) as error:
+                    traza.info("Error al consultar el catálogo: %s", type(error).__name__)
+                    print("No se pudo consultar el catálogo de Elasticsearch.")
+                continue
+
             marca = input("Marca (ej. Mazda): ").strip().lower()
             modelo = input("Modelo (ej. CX-3): ").strip().lower()
             if modelo:
@@ -204,6 +238,7 @@ def main():
             try:
                 anio = int(input("Año (ej. 2022): "))
             except ValueError:
+                traza.info("Año no válido. No se consultó el manual.")
                 print("Escribe el año con números, por ejemplo 2022.")
                 continue
 
@@ -213,12 +248,15 @@ def main():
                 documentos = recuperar_documentos(
                     pregunta, marca, modelo, anio, embedder, args.url, args.index, hibrida=args.hibrida,
                 )
+                traza.info("Manual: %s %s %s, %s páginas", marca, modelo, anio, len(documentos))
                 if args.pagina_completa and not args.solo_fragmentos:
                     documentos = ampliar_contexto(documentos, args.url, args.index)
             except HTTPError as error:
+                traza.info("Error al buscar en el manual: HTTP %s", error.code)
                 print(f"Elasticsearch devolvió un error HTTP {error.code}. Revisa el índice y el acceso.")
                 return 1
-            except (URLError, TimeoutError):
+            except (URLError, TimeoutError) as error:
+                traza.info("Error al buscar en el manual: %s", type(error).__name__)
                 print(f"No se pudo conectar a Elasticsearch en {args.url}. Comprueba que esté arrancado.")
                 return 1
             if args.solo_fragmentos:
@@ -227,6 +265,7 @@ def main():
             try:
                 print(generar_respuesta(pregunta, documentos, args.modelo_local))
             except (ResponseError, OSError, ValueError, TimeoutError) as error:
+                traza.info("Error al generar la respuesta: %s", type(error).__name__)
                 print(f"No se pudo generar la respuesta con Ollama: {error}")
                 return 1
     except (EOFError, KeyboardInterrupt):

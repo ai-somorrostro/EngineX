@@ -195,3 +195,17 @@ El catálogo agrupa los fragmentos por marca, modelo y año. Si añades
 `--solo-fragmentos` al comando de búsqueda, verás el manual, la página y
 la puntuación con la que se ordenó cada resultado. Esa puntuación sirve
 para ordenar los resultados y su escala depende del tipo de búsqueda.
+
+## Cómo elige la herramienta
+
+Si preguntas qué coches o manuales están disponibles, Antonio Lobato
+consulta el catálogo. Las preguntas sobre el funcionamiento de un coche
+usan la búsqueda en el manual. Elige una herramienta por turno.
+
+```text
+Which Audi models are available?          → Catálogo
+What does the TPMS monitor in the CX-30?  → Búsqueda en el manual
+```
+
+Para ver qué eligió, cuántas páginas recuperó o si hubo un error, añade
+`--traza` al comando de la terminal.
