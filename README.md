@@ -209,3 +209,24 @@ What does the TPMS monitor in the CX-30?  → Búsqueda en el manual
 
 Para ver qué eligió, cuántas páginas recuperó o si hubo un error, añade
 `--traza` al comando de la terminal.
+
+## Elección del modelo de respuestas
+
+Probamos los dos modelos con las mismas ocho preguntas y los mismos
+fragmentos de Elasticsearch.
+
+| Modelo local | Citas esperadas | Detectó falta de evidencia | Tiempo con el modelo cargado |
+| --- | ---: | ---: | ---: |
+| `qwen2.5vl:7b` | 6/6 | 2/2 | 10,90 s |
+| `qwen2.5:3b` | 5/6 | 1/2 | 11,21 s |
+
+El tiempo cubre la evaluación completa, incluida la búsqueda. Ambos modelos
+recuperaron las seis páginas esperadas. El de 3B omitió la cita esperada
+del líquido limpiaparabrisas y respondió al cambio de frenos sin que las
+páginas incluyeran el procedimiento. Por eso mantenemos `qwen2.5vl:7b`
+para redactar con texto.
+
+```sh
+python -m rag.evaluar_respuestas --pagina-completa --modelo-local qwen2.5vl:7b
+python -m rag.evaluar_respuestas --pagina-completa --modelo-local qwen2.5:3b
+```
