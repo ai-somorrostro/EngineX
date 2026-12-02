@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from ollama import ResponseError
 from pydantic import BaseModel, Field, StringConstraints
@@ -32,7 +32,12 @@ class Pregunta(BaseModel):
     pregunta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     marca: Texto
     modelo: Texto
-    anio: int = Field(ge=1900, le=2100)
+    anio: int | None = Field(default=None, ge=1900, le=2100)
+
+
+class ElegirAnio(BaseModel):
+    estado: Literal["elegir_anio"] = "elegir_anio"
+    anios: list[int]
 
 
 class Fuente(BaseModel):
@@ -95,29 +100,44 @@ def abrir_manual(marca: str, nombre: str):
     return FileResponse(archivo, media_type="application/pdf")
 
 
-@app.post("/preguntas", response_model=EntradaHistorial, status_code=201)
-def preguntar(datos: Pregunta):
+@app.post(
+    "/preguntas", response_model=EntradaHistorial | ElegirAnio, status_code=201,
+    responses={200: {"model": ElegirAnio}},
+)
+def preguntar(datos: Pregunta, respuesta_http: Response):
     modelo = "-".join(datos.modelo.lower().split())
     marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
     url = url_elasticsearch()
     indice = os.getenv("ELASTIC_INDEX", "enginex-manuales")
     try:
-        if marca == "mazda" and modelo in {"3", "mazda-3", "mazda3"}:
-            coincidencias = {
-                coche["model"]
-                for coche, _ in listar_coches(url, indice, marca)
-                if coche["year"] == datos.anio and (
-                    coche["model"] in {"3", "mazda-3", "mazda3"}
-                    or coche["model"].startswith(("mazda3-", "mazda-3-"))
+        anio = datos.anio
+        alias_mazda = marca == "mazda" and modelo in {"3", "mazda-3", "mazda3"}
+        if anio is None or alias_mazda:
+            manuales = {}
+            for coche, _ in listar_coches(url, indice, marca):
+                nombre = coche["model"]
+                es_mazda3 = alias_mazda and (
+                    nombre in {"3", "mazda-3", "mazda3"}
+                    or nombre.startswith(("mazda3-", "mazda-3-"))
                 )
-            }
+                if nombre == modelo or es_mazda3:
+                    manuales.setdefault(coche["year"], set()).add(nombre)
+
+            if anio is None and len(manuales) > 1:
+                respuesta_http.status_code = 200
+                return ElegirAnio(anios=sorted(manuales, reverse=True))
+            if anio is None and manuales:
+                anio = next(iter(manuales))
+            coincidencias = manuales.get(anio, set())
             if modelo not in coincidencias and len(coincidencias) == 1:
                 modelo = coincidencias.pop()
 
-        documentos = recuperar_documentos(
-            datos.pregunta, marca, modelo, datos.anio, obtener_embedder(), url, indice,
-        )
-        documentos = ampliar_contexto(documentos, url, indice)
+        documentos = []
+        if anio is not None:
+            documentos = recuperar_documentos(
+                datos.pregunta, marca, modelo, anio, obtener_embedder(), url, indice,
+            )
+            documentos = ampliar_contexto(documentos, url, indice)
     except (URLError, TimeoutError) as error:
         raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
 
@@ -131,7 +151,8 @@ def preguntar(datos: Pregunta):
         fuente["url"] = enlace_manual(fuente["manual"], fuente["pagina"])
     estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
     respuesta = Respuesta(
-        **datos.model_dump(), respuesta=texto, fuentes=fuentes, estado=estado,
+        **datos.model_dump(exclude={"anio"}), anio=anio,
+        respuesta=texto, fuentes=fuentes, estado=estado,
         fecha=datetime.now(timezone.utc),
     )
     try:
