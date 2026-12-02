@@ -181,11 +181,23 @@ async function guardar(datos) {
   seleccionar(id, r);
   await listarChats();
   campo.focus({preventScroll: true});
+  requestAnimationFrame(() => {
+    panel.scrollTop = panel.scrollHeight;
+  });
 }
 
-function esCatalogo(texto) {
-  return /\b(?:l[ií]sta(?:me|r)?|mu[eé]strame|cat[aá]logo|list|rank|top)\b/i.test(texto)
-    && /\b(?:coches|modelos|veh[ií]culos|cars|models|vehicles|audis|potencia|caballos|bhp|horsepower|hp|potentes)\b/i.test(texto);
+async function esCatalogo(texto) {
+  const frase = texto.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const listar = /\b(?:lista(?:me|r|los|las)?|muestrame|catalogo|list|rank|top)\b/g;
+  if (!listar.test(frase)) return false;
+  if (/\b(?:coches|modelos|vehiculos|cars|models|vehicles|potencia|caballos|bhp|horsepower|hp|potentes)\b/.test(frase)) {
+    return true;
+  }
+  const marca = frase.replace(listar, " ").replace(/\b(?:todos?|todas?|los|las|de|por favor)\b/g, " ")
+    .replace(/[¿?¡!,.;:]/g, " ").trim().replace(/\s+/g, " ");
+  if (!marca) return false;
+  return (await marcasDisponibles()).some(nombre =>
+    marca === nombre.toLowerCase() || marca === nombre.toLowerCase() + "s");
 }
 
 const patronAnio = /\b(?:19\d{2}|20\d{2}|2100)\b/;
@@ -258,7 +270,7 @@ function respuestaDeManual(r) {
 }
 
 async function contestar(siguiente, texto) {
-  if (esCatalogo(texto)) {
+  if (await esCatalogo(texto)) {
     const pregunta = texto.replace(/\baudis\b/gi, "Audi");
     const datos = await pedir("/catalogo?" + new URLSearchParams({pregunta}));
     return {texto: datos.mensaje, coches: datos.coches};
