@@ -13,7 +13,11 @@ python3 /home/g6/EngineX/modelos_decision/benchmark/clasificadorhumano.py
 
 ## 2. Benchmark de modelos (`benchmark.py`)
 
-Evalúa `clef-flash`, `d1-2B` y `d1-Omni-2B` sobre las imágenes de `data/etiquetas.csv`:
+Evalúa sobre las imágenes de `data/etiquetas.csv` los modelos ubicados en `modelos/decision/`:
+
+- `clef-flash` (HuggingFace)
+- `d1-2B` y `d1-Omni-2B` (GGUF con `llama-server`)
+- `d1-2B-hf` en modo individual y en lotes (`batch` de `32`, `64`, `128`, `256`, `512` y `1024`)
 
 ```bash
 /home/g6/EngineX/.venv/bin/python /home/g6/EngineX/modelos_decision/benchmark/benchmark.py
