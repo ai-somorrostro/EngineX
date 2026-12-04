@@ -1,9 +1,9 @@
-import csv
 import hashlib
 import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import polars as pl
 from PIL import Image
 from pypdf import PdfReader
 
@@ -42,10 +42,19 @@ def save_image(original: Image.Image, folder: Path) -> tuple[Path, str]:
     return target, image_id
 
 
+def clean_pdf_text(text: str) -> str:
+    """Normaliza saltos de línea y elimina caracteres de control en texto de PDF."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\u00ad", "")
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
 def pdf_sections(path: Path, image_dir: Path | None):
     with path.open("rb") as stream:
         for number, page in enumerate(PdfReader(stream).pages, start=1):
-            text = (page.extract_text() or "").strip()
+            text = clean_pdf_text(page.extract_text() or "")
             if text:
                 yield text, {"page": number}
             if image_dir is None:
@@ -61,17 +70,32 @@ def pdf_sections(path: Path, image_dir: Path | None):
 
 
 def csv_sections(path: Path):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream)
-        headers = next(reader, [])
-        for number, row in enumerate(reader, start=1):
-            if not row or not any(value.strip() for value in row):
-                continue
-            if len(row) != len(headers):
-                raise ValueError(f"Registro CSV {number}: se esperaban {len(headers)} columnas")
-            text = "\n".join(
-                f"{label}: {value.strip()}"
-                for label, value in zip(headers, row)
-                if value.strip()
-            )
+    """Lee y limpia un CSV con Polars (espacios, nulos y filas duplicadas)."""
+    df = pl.read_csv(
+        path,
+        infer_schema_length=0,
+        null_values=["", "NA", "N/A", "null", "None"],
+        truncate_ragged_lines=False,
+    )
+    if df.is_empty() or df.width == 0:
+        return
+
+    df = df.rename({col: col.strip() for col in df.columns})
+    df = df.with_columns(
+        pl.when(pl.col(col).str.strip_chars() != "")
+        .then(pl.col(col).str.replace_all(r"\s+", " ").str.strip_chars())
+        .otherwise(None)
+        .alias(col)
+        for col in df.columns
+    )
+    df = df.filter(~pl.all_horizontal(pl.all().is_null())).unique(maintain_order=True)
+
+    headers = df.columns
+    for number, row in enumerate(df.iter_rows(), start=1):
+        text = "\n".join(
+            f"{label}: {value}"
+            for label, value in zip(headers, row)
+            if value is not None
+        )
+        if text:
             yield text, {"row": number}

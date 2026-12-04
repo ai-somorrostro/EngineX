@@ -18,7 +18,7 @@ MODELS = {
 }
 
 CX3 = "mazda/2022_cx-3_manual_en_optimized.md"
-CX30 = "mazda/2026-mazda-cx-30-owners-manual.md"
+CX30 = "mazda/2026-cx-30-owners-manual.md"
 A3 = "audi/2026-audi-a3-owners-manual.md"
 Q4 = "audi/2026-audi-q4-e-tron-owners-manual.md"
 
@@ -74,8 +74,6 @@ def compare(name, model_id, fragments, device):
     )
     parameters = sum(parameter.numel() for parameter in model.parameters())
     texts = [fragment[2] for fragment in fragments]
-    if len(QUESTIONS) != len(ENGLISH_QUESTIONS):
-        raise ValueError("Debe haber una versión inglesa por cada pregunta")
     questions = [item[0] for item in QUESTIONS] + ENGLISH_QUESTIONS
     if name == "E5":
         texts = [f"passage: {text}" for text in texts]
@@ -137,6 +135,8 @@ def main():
     parser.add_argument("--models", nargs="+", choices=MODELS, default=["MiniLM", "E5", "BGE-M3", "Qwen3"])
     args = parser.parse_args()
 
+    if len(QUESTIONS) != len(ENGLISH_QUESTIONS):
+        raise ValueError("Debe haber una versión inglesa por cada pregunta")
     fragments = load_fragments(args.markdown_dir)
     pages = {(manual, page) for manual, page, _ in fragments}
     for _, manual, page in QUESTIONS:
