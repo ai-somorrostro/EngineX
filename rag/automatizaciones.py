@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-import os, subprocess, sys, time
+import os
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -10,6 +13,9 @@ if not Path(PYTHON).exists():
 PROCESOS = [
     ("limpieza_imagenes", ["-m", "rag.limpieza_imagenes", "--serve"]),
     ("chunking_manual", ["-m", "rag.run_chunking", "--serve"]),
+    ("actualizar_web", ["-m", "rag.actualizar_web", "--serve"]),
+    ("scraper_mazda", ["-m", "rag.scrapers.scrapermazda", "--serve"]),
+    ("kafka_to_postgres", ["-m", "rag.kafka_to_postgres"]),
     ("watch_docs", ["-m", "rag.watch_docs"]),
 ]
 
@@ -30,16 +36,16 @@ def main():
 
     for nombre, args in PROCESOS:
         log_path = Path(f"/tmp/{nombre}.log")
-        log = log_path.open("a", encoding="utf-8")
-        proc = subprocess.Popen(
-            [PYTHON, *args],
-            cwd=ROOT,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        with log_path.open("a", encoding="utf-8") as log:
+            proc = subprocess.Popen(
+                [PYTHON, *args],
+                cwd=ROOT,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
         print(f"{nombre}: PID {proc.pid} | log: {log_path}")
 
 
