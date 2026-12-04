@@ -29,6 +29,15 @@ dist/
 *.log
 logs/
 
+# Contexto y enunciado del Reto
+Reto/
+
+# Web
+Web/.postgres/
+Web/.postgres-local/
+Web/.postgresql/
+
+
 # Servicios y distribuciones locales
 enginex-stack/
 comprimidos/
@@ -37,6 +46,11 @@ stack/
 
 # Documentos y archivos generados a partir de los docs
 data/*
+
+# Pesos, cachés y artefactos de modelos locales
+modelos/*
+!modelos/README.md
+!modelos/entorno.sh
 
 # Modelos y datos locales de benchmark
 modelos_decision/modelos/*
