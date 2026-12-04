@@ -1,0 +1,86 @@
+{% macro llamada(clase) %}
+  <a class="{{ clase }} videollamada-abrir" href="/videollamada" target="_blank" rel="noopener"
+     aria-label="Videollamada con Antonio Lobato (abre en otra pestaña)" title="Videollamada">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <polygon points="23 7 16 12 23 17 23 7"/>
+      <rect x="1" y="5" width="15" height="14" rx="2"/>
+    </svg>
+  </a>
+{% endmacro %}
+
+{% macro nuevo_chat(clase, texto) %}
+  <button class="{{ clase }}" id="asistente-nuevo" type="button">{{ texto }}</button>
+{% endmacro %}
+
+{% macro ver_historial(clase) %}
+  <button class="{{ clase }}" id="asistente-historial-btn" type="button" aria-expanded="false" aria-controls="asistente-historial">Historial</button>
+{% endmacro %}
+
+{% macro historial() %}
+  <nav class="lista-historial" id="asistente-historial" aria-label="Conversaciones guardadas"{% if flotante %} hidden{% endif %}>
+    <ul id="asistente-chats"></ul>
+  </nav>
+{% endmacro %}
+
+<div class="{{ 'asistente-flotante' if flotante else 'asistente-pagina' }}" id="asistente-raiz"
+  {% if coche is defined %}data-marca="{{ coche.marca }}" data-modelo="{{ coche.modelo }}" data-anio="{{ edicion or coche.anio or '' }}"{% endif %}>
+  {% if flotante %}
+    <div class="asistente-lanzadores" id="asistente-lanzadores">
+      {{ llamada("asistente-videollamada-fab") }}
+      <button class="asistente-disparador" id="asistente-abrir" type="button" aria-expanded="false" aria-controls="asistente-panel" aria-label="Chat con Antonio Lobato">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>Chat<span class="nombre-lanzador"> con Antonio</span></span>
+      </button>
+    </div>
+  {% else %}
+    <aside class="asistente-sidebar" aria-label="Conversaciones">
+      {{ nuevo_chat("boton", "Nuevo chat") }}
+      <h2>Conversaciones</h2>
+      {{ ver_historial("asistente-btn historial-movil") }}
+      {{ historial() }}
+    </aside>
+  {% endif %}
+
+  <section class="asistente-panel" id="asistente-panel" aria-labelledby="asistente-titulo"{% if flotante %} role="dialog" hidden{% endif %}>
+    <header class="asistente-cabecera">
+      <div class="asistente-identidad">
+        {% if flotante %}<h2 id="asistente-titulo">Antonio Lobato</h2>
+        {% else %}<h1 id="asistente-titulo">Antonio Lobato</h1>{% endif %}
+        <p id="asistente-vehiculo" hidden></p>
+      </div>
+      <div class="asistente-acciones">
+        {% if flotante %}
+          {{ ver_historial("asistente-btn") }}
+          {{ nuevo_chat("asistente-btn", "Nuevo") }}
+        {% endif %}
+        <button class="asistente-btn" id="asistente-borrar" type="button" hidden>{{ "Borrar" if flotante else "Borrar chat" }}</button>
+        {{ llamada("asistente-btn asistente-icono") }}
+        {% if flotante %}
+          <a class="asistente-btn asistente-icono" id="asistente-ampliar" href="/asistente" target="_blank" rel="noopener" aria-label="Abrir asistente en pestaña nueva" title="Abrir en pestaña nueva">↗</a>
+          <button class="asistente-btn asistente-icono" id="asistente-cerrar" type="button" aria-label="Cerrar asistente" title="Cerrar">×</button>
+        {% endif %}
+      </div>
+    </header>
+
+    {% if flotante %}
+      {{ historial() }}
+    {% else %}
+      <div class="asistente-presentador" aria-hidden="true">
+        <img src="{{ url_for('static', filename='antonio-lobato.png') }}" width="1448" height="1086" alt="">
+      </div>
+    {% endif %}
+
+    <div class="asistente-mensajes" id="asistente-mensajes" role="log" aria-label="Mensajes"></div>
+
+    <footer class="asistente-pie">
+      <form class="asistente-formulario" id="asistente-formulario">
+        <label class="solo-lectura" for="asistente-pregunta">Pregunta para el asistente</label>
+        <textarea id="asistente-pregunta" placeholder="Escribe tu pregunta…" required maxlength="1000" rows="2"></textarea>
+        <button class="boton" id="asistente-enviar" type="submit">Enviar</button>
+      </form>
+      <p class="asistente-estado" id="asistente-estado" role="status"></p>
+    </footer>
+  </section>
+</div>

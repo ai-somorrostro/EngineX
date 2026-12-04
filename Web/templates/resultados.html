@@ -1,0 +1,20 @@
+<div class="coches" id="coches" data-total="{{ total }}" data-siguiente="{{ 1 if siguiente else 0 }}" data-pagina="{{ filtros.pagina }}">
+  {% for coche in coches %}
+  <a class="coche" href="/coches/{{ coche.ruta_pdf|urlencode }}?codigo={{ coche.codigo|urlencode }}{% if consulta %}&amp;{{ consulta }}{% endif %}"
+     target="_blank" rel="noopener">
+    <div class="foto-modelo coche-foto{% if not coche.portada %} sin-foto{% endif %}">
+      {% if coche.portada %}<img src="{{ coche.portada }}" alt="" loading="lazy">{% endif %}
+    </div>
+    <div class="coche-info">
+      <span class="coche-nombre">{{ coche.modelo }}</span>
+      {% if coche.primer_anio %}<span class="coche-anio">{{ coche.primer_anio }}{% if coche.ultimo_anio != coche.primer_anio %}–{{ coche.ultimo_anio }}{% endif %}</span>{% endif %}
+      <span class="solo-lectura">Abre la ficha en otra pestaña</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+<div class="catalogo-mas" id="mas-resultados"{% if not siguiente %} hidden{% endif %}>
+  {% if siguiente %}
+    <a class="enlace" href="/catalogo?{% if consulta %}{{ consulta }}&amp;{% endif %}pagina={{ filtros.pagina + 1 }}">Cargar más coches</a>
+  {% endif %}
+</div>

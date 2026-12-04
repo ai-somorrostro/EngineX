@@ -1,11 +1,43 @@
 import json
-from urllib.parse import unquote
+import os
+from pathlib import Path
+from urllib.parse import quote, unquote
 
 from PIL import Image
 
+_ROOT = Path(__file__).resolve().parent.parent
 
-def imagenes_de_pagina(manual, pagina, markdown, imagenes):
+
+def raiz_manuales() -> Path:
+    return Path(os.getenv("MANUALES_DIR", _ROOT / "data" / "docs")).resolve()
+
+
+def raiz_imagenes() -> Path:
+    return (raiz_manuales().parent / "images").resolve()
+
+
+def archivo_manual(ruta: str | Path) -> Path | None:
+    raiz = raiz_manuales()
+    ruta = Path(ruta)
+    if len(ruta.parts) != 2 or ruta.suffix.lower() != ".pdf":
+        return None
+    archivo = (raiz / ruta).resolve()
+    if archivo.is_relative_to(raiz) and archivo.is_file():
+        return archivo
+    return None
+
+
+def enlace_manual(manual: str, pagina: int | None = None) -> str | None:
+    ruta = Path(manual).with_suffix(".pdf")
+    if archivo_manual(ruta):
+        url = f"/manuales/{quote(ruta.as_posix())}"
+        return f"{url}#page={pagina}" if pagina is not None else url
+    return None
+
+
+def imagenes_de_pagina(manual: str, pagina: int, markdown: Path, imagenes: Path) -> list[str]:
     markdown = markdown.resolve()
+    imagenes = imagenes.resolve()
     archivo = (markdown / manual).resolve()
     if not archivo.is_relative_to(markdown) or archivo.suffix != ".md" or not archivo.is_file():
         return []
@@ -26,5 +58,7 @@ def imagenes_de_pagina(manual, pagina, markdown, imagenes):
                         candidatas[imagen] = foto.width * foto.height
             except (OSError, ValueError, KeyError):
                 continue
-    return [p.relative_to(imagenes).as_posix()
-            for p in sorted(candidatas, key=candidatas.get, reverse=True)[:2]]
+    return [
+        p.relative_to(imagenes).as_posix()
+        for p in sorted(candidatas, key=candidatas.get, reverse=True)[:2]
+    ]
