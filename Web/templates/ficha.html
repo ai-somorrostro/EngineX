@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block titulo %}{{ coche.modelo }}{% if edicion %} {{ edicion }}{% endif %} · Enginex{% endblock %}
+
+{% block contenido %}
+{% set giratoria = fotos|length > 1 %}
+<article class="ancho ficha">
+  <a class="enlace volver" href="/catalogo{% if consulta %}?{{ consulta }}{% endif %}"><span aria-hidden="true">←</span> Volver al catálogo</a>
+  <h1>{{ coche.modelo }}{% if edicion %} <span class="ficha-anio">{{ edicion }}</span>{% endif %}</h1>
+
+  <div class="ficha-columnas">
+    <section class="galeria" aria-label="Imágenes del coche">
+      <div class="foto-modelo visor{% if giratoria %} giratorio{% elif not fotos %} sin-foto{% endif %}" id="visor"
+        {% if giratoria %}tabindex="0" role="group" aria-label="Vista 360°" aria-describedby="ayuda-giro"{% endif %}>
+        {% if fotos %}
+          <img id="foto-coche" src="{{ fotos[0] }}" alt="{{ coche.modelo }}" draggable="false" fetchpriority="high" decoding="async">
+        {% else %}
+          <p>Sin imágenes disponibles</p>
+        {% endif %}
+      </div>
+      {% if giratoria %}
+        <div class="giro-controles">
+          <button type="button" class="enlace" id="foto-anterior" aria-label="Vista anterior">←</button>
+          <p id="ayuda-giro">Arrastra para girar en 360°</p>
+          <button type="button" class="enlace" id="foto-siguiente" aria-label="Vista siguiente">→</button>
+        </div>
+        <script type="application/json" id="fotogramas">{{ fotos|tojson }}</script>
+      {% endif %}
+    </section>
+
+    <section class="ficha-datos" aria-labelledby="titulo-ficha">
+      {% if anios %}
+        <form class="ficha-edicion" method="get">
+          <input type="hidden" name="codigo" value="{{ codigo }}">
+          {% for clave, valor in filtros.items() if clave != 'pagina' and valor %}
+            <input type="hidden" name="{{ clave }}" value="{{ valor }}">
+          {% endfor %}
+          <label for="edicion">Año</label>
+          <select id="edicion" name="edicion">
+            {% for anio in anios %}
+              <option value="{{ anio }}" {% if anio == edicion %}selected{% endif %}>{{ anio }}</option>
+            {% endfor %}
+          </select>
+          <noscript><button type="submit">Ver ficha</button></noscript>
+        </form>
+      {% endif %}
+      <div class="manuales">
+        <h2>Manual del propietario</h2>
+        <a class="boton" id="ver-manual" href="{{ manual }}" target="_blank" rel="noopener">
+          Ver manual (PDF)<span class="solo-lectura">, abre en otra pestaña</span>
+        </a>
+        {% if otros_manuales %}
+          <ul class="otros-manuales">
+            {% for ruta in otros_manuales %}
+              <li><a class="enlace" href="/manuales/{{ ruta|urlencode }}" target="_blank" rel="noopener">{{ ruta.rsplit('/', 1)[-1] }}</a></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+
+      <h2 id="titulo-ficha">Ficha técnica</h2>
+      {% if especificaciones %}
+        <dl class="especificaciones">
+          {% for campo, valor in especificaciones %}
+            <div><dt>{{ campo }}</dt><dd>{{ valor }}</dd></div>
+          {% endfor %}
+        </dl>
+      {% else %}
+        <p class="nota">Sin especificaciones disponibles.</p>
+      {% endif %}
+    </section>
+  </div>
+</article>
+{% endblock %}

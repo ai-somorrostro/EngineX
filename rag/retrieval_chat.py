@@ -1,31 +1,19 @@
 import argparse
 import json
 import logging
-import os
 import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
-from urllib.request import Request, urlopen
 
 from ollama import Client, ResponseError
 
-from embeddings.embedder import LocalEmbedder
+from rag.elastic import buscar_elasticsearch
 
 MODELO_LOCAL = "qwen3.8:27b"
-
-
-def consultar_elasticsearch(url, indice, consulta):
-    headers = {"Content-Type": "application/json"}
-    if clave := os.getenv("ELASTIC_API_KEY"):
-        headers["Authorization"] = f"ApiKey {clave}"
-    direccion = f"{url.rstrip('/')}/{quote(indice, safe='')}/_search"
-    peticion = Request(direccion, json.dumps(consulta).encode(), headers, method="POST")
-    with urlopen(peticion, timeout=30) as respuesta:
-        return json.load(respuesta)
+SIN_EVIDENCIA = "I couldn't find the answer in the retrieved pages of this manual."
 
 
 def buscar(url, indice, consulta):
-    datos = consultar_elasticsearch(url, indice, consulta)
+    datos = buscar_elasticsearch(url, indice, consulta)
     return [{**hit["_source"], "puntuacion": hit.get("_score")} for hit in datos["hits"]["hits"]]
 
 
@@ -37,12 +25,26 @@ def listar_coches(url, indice, marca=None):
     if marca:
         consulta["query"] = {"term": {"make": marca.strip().lower()}}
     while True:
-        datos = consultar_elasticsearch(url, indice, consulta)["aggregations"]["coches"]
+        datos = buscar_elasticsearch(url, indice, consulta)["aggregations"]["coches"]
         for grupo in datos["buckets"]:
             yield grupo["key"], grupo["doc_count"]
         if not datos.get("after_key") or not datos["buckets"]:
             break
         grupos["after"] = datos["after_key"]
+
+
+def manuales_del_modelo(url, indice, marca, modelo):
+    manuales = {}
+    compacto = modelo.replace("-", "")
+    alias_mazda = marca == "mazda" and modelo in {"3", "mazda-3", "mazda3"}
+    for coche, _ in listar_coches(url, indice, marca):
+        nombre = coche["model"]
+        es_mazda3 = alias_mazda and (
+            nombre in {"3", "mazda-3", "mazda3"} or nombre.startswith(("mazda3-", "mazda-3-"))
+        )
+        if nombre.replace("-", "") == compacto or es_mazda3:
+            manuales.setdefault(coche["year"], set()).add(nombre)
+    return manuales
 
 
 def combinar_resultados(semanticos, palabras, k):
@@ -75,6 +77,7 @@ def recuperar_documentos(pregunta, marca, modelo, anio, embedder, url, indice, k
             "params": {"vector": vector},
         },
     }}})
+
     pregunta_normalizada = pregunta.lower().strip()
     es_definicion_de_crucero = (
         pregunta_normalizada.startswith(("what does", "what is", "what's"))
@@ -82,13 +85,14 @@ def recuperar_documentos(pregunta, marca, modelo, anio, embedder, url, indice, k
         and "adaptive" not in pregunta_normalizada
         and "speed limiter" not in pregunta_normalizada
     )
-    if es_definicion_de_crucero:
-        definicion = buscar(url, indice, {**consulta, "size": 1, "query": {"bool": {
+    definicion = (
+        buscar(url, indice, {**consulta, "size": 1, "query": {"bool": {
             "filter": filtros,
             "must": [{"match_phrase": {"text": "cruise control system"}}],
         }}})
-    else:
-        definicion = []
+        if es_definicion_de_crucero
+        else []
+    )
 
     if not hibrida:
         resultados = semanticos
@@ -97,6 +101,7 @@ def recuperar_documentos(pregunta, marca, modelo, anio, embedder, url, indice, k
             "filter": filtros, "must": [{"match": {"text": pregunta}}],
         }}})
         resultados = combinar_resultados(semanticos, palabras, k)
+
     paginas = {}
     for doc in definicion + resultados:
         paginas.setdefault((doc["manual"], doc["page"]), doc)
@@ -129,7 +134,21 @@ def construir_contexto(documentos, mostrar_puntuacion=False):
     return "\n\n".join(partes)
 
 
-SIN_EVIDENCIA = "I couldn't find the answer in the retrieved pages of this manual."
+def llamar_ollama(modelo, mensajes, *, formato=None, temperature=0, num_predict=350, timeout=90):
+    opciones = {"temperature": temperature, "num_predict": num_predict}
+    ajustes = {}
+    if modelo.split(":", 1)[0] == "qwen3.8":
+        opciones["num_ctx"] = 8192
+        ajustes["think"] = False
+    if formato is not None:
+        ajustes["format"] = formato
+    respuesta = Client(timeout=timeout).chat(
+        model=modelo,
+        messages=mensajes,
+        options=opciones,
+        **ajustes,
+    )
+    return respuesta.message.content or ""
 
 
 def consulta_en_ingles(pregunta, modelo, anterior=""):
@@ -138,10 +157,9 @@ def consulta_en_ingles(pregunta, modelo, anterior=""):
         "properties": {"consulta": {"type": "string"}},
         "required": ["consulta"],
     }
-    ajustes = {"think": False} if modelo.split(":", 1)[0] == "qwen3.8" else {}
-    resultado = Client(timeout=90).chat(
-        model=modelo,
-        messages=[
+    contenido = llamar_ollama(
+        modelo,
+        [
             {"role": "system", "content": (
                 "Write one standalone English search question for an owner's manual. "
                 "Keep the user's exact intent, including whether they want to check or replace a part. "
@@ -153,11 +171,10 @@ def consulta_en_ingles(pregunta, modelo, anterior=""):
             )},
             {"role": "user", "content": json.dumps({"question": pregunta, "previous_question": anterior}, ensure_ascii=False)},
         ],
-        format=esquema,
-        options={"temperature": 0, "num_predict": 128, "num_ctx": 8192},
-        **ajustes,
+        formato=esquema,
+        num_predict=128,
     )
-    consulta = json.loads(resultado.message.content)["consulta"].strip()
+    consulta = json.loads(contenido)["consulta"].strip()
     if not consulta or len(consulta) > 1600:
         raise ValueError("La consulta traducida no es válida.")
     return consulta
@@ -175,15 +192,9 @@ def responder_con_fuentes(pregunta, documentos, modelo, *, castellano=False):
         },
         "required": ["respuesta", "fuentes"],
     }
-    opciones = {"temperature": 0, "num_predict": 350}
-    ajustes = {}
-    if modelo.split(":", 1)[0] == "qwen3.8":
-        opciones["num_ctx"] = 8192
-        ajustes["think"] = False
-
-    resultado = Client(timeout=90).chat(
-        model=modelo,
-        messages=[
+    contenido = llamar_ollama(
+        modelo,
+        [
             {"role": "system", "content": (
                 f"Write a brief answer in {'Spanish' if castellano else 'English'} using only the supplied manual excerpts. "
                 "Preserve the manual's numbers, units and relevant warnings. "
@@ -197,11 +208,10 @@ def responder_con_fuentes(pregunta, documentos, modelo, *, castellano=False):
             )},
             {"role": "user", "content": f"Question: {pregunta}\n\nExcerpts:\n{construir_contexto(documentos)}"},
         ],
-        format=esquema,
-        options=opciones,
-        **ajustes,
+        formato=esquema,
+        num_predict=350,
     )
-    datos = json.loads(resultado.message.content)
+    datos = json.loads(contenido)
     texto = datos["respuesta"].strip()
     fuentes = list(dict.fromkeys(datos["fuentes"]))
     if not texto or not fuentes or any(not 1 <= i <= len(documentos) for i in fuentes):
@@ -258,6 +268,7 @@ def main():
     logging.basicConfig(format="%(message)s")
     traza = logging.getLogger("enginex.agente")
     traza.setLevel(logging.INFO if args.traza else logging.WARNING)
+
     if args.listar_coches is not None:
         try:
             coches = list(listar_coches(args.url, args.index, args.listar_coches))
@@ -266,8 +277,10 @@ def main():
             return 1
         mostrar_catalogo(coches)
         return 0
-    embedder = None
 
+    from embeddings.embedder import LocalEmbedder
+
+    embedder = None
     try:
         while pregunta := input("Pregunta en inglés (Enter para salir): ").strip():
             herramienta = elegir_herramienta(pregunta)

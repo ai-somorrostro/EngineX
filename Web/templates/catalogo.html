@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block titulo %}{{ 'Catálogo · Enginex' if seccion == 'catalogo' else 'Enginex' }}{% endblock %}
+
+{% block contenido %}
+{% if seccion == 'inicio' %}
+  <section class="portada" aria-labelledby="titulo-portada">
+    <img class="portada-foto" src="/static/portada.webp" alt="" fetchpriority="high">
+    <div class="ancho portada-interior">
+      <h1 id="titulo-portada">El manual de<br>tu coche.</h1>
+      <p>Elige el modelo y el año para consultar su ficha técnica, abrir el manual o verlo en 360°.</p>
+      <a class="boton" href="#catalogo">Buscar mi coche <span aria-hidden="true">↓</span></a>
+    </div>
+  </section>
+{% endif %}
+
+<section class="ancho catalogo" id="catalogo" aria-labelledby="titulo-catalogo">
+  <div class="catalogo-cabecera">
+    {% if seccion == 'inicio' %}
+      <h2 id="titulo-catalogo">Catálogo</h2>
+    {% else %}
+      <h1 id="titulo-catalogo">Catálogo</h1>
+    {% endif %}
+    <p id="total-coches" role="status">{{ total }} {{ 'modelo' if total == 1 else 'modelos' }}</p>
+  </div>
+
+  <form class="filtros" id="filtros" action="/catalogo" method="get">
+    <label class="buscar">
+      <span class="solo-lectura">Buscar marca o modelo</span>
+      <input type="search" name="q" value="{{ filtros.q }}" placeholder="Buscar marca o modelo" autocomplete="off" maxlength="100">
+    </label>
+    {% for campo, etiqueta, opciones in [('marca', 'Marca', marcas), ('anio', 'Año', anios), ('combustible', 'Combustible', carburantes)] %}
+      <label class="selector">
+        <span>{{ etiqueta }}</span>
+        <select name="{{ campo }}">
+          <option value="">{{ 'Todas' if campo == 'marca' else 'Todos' }}</option>
+          {% for opcion in opciones %}
+            <option{% if filtros[campo] == opcion[campo] %} selected{% endif %}>{{ opcion[campo] }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endfor %}
+    <noscript><button class="boton" type="submit">Buscar</button></noscript>
+  </form>
+
+  {% include 'resultados.html' %}
+  <div class="catalogo-estado" id="estado-catalogo" {% if total %}hidden{% endif %}>
+    <p role="status">No se encontraron coches con esos filtros.</p>
+    <a class="enlace" href="/catalogo">Ver todo el catálogo</a>
+  </div>
+</section>
+{% endblock %}

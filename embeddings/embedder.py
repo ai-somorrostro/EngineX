@@ -1,5 +1,10 @@
+from threading import Lock
+
 import torch
 from sentence_transformers import SentenceTransformer
+
+_embedder = None
+_lock = Lock()
 
 
 class LocalEmbedder:
@@ -19,3 +24,11 @@ class LocalEmbedder:
     def embed_query(self, query: str) -> list[float]:
         vector = self.model.encode(query, normalize_embeddings=True)
         return vector.tolist()
+
+
+def obtener_embedder() -> LocalEmbedder:
+    global _embedder
+    with _lock:
+        if _embedder is None:
+            _embedder = LocalEmbedder()
+    return _embedder

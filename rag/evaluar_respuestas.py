@@ -5,8 +5,8 @@ from rag.retrieval_chat import (
     MODELO_LOCAL,
     SIN_EVIDENCIA,
     ampliar_contexto,
-    generar_respuesta,
     recuperar_documentos,
+    responder_con_fuentes,
 )
 
 # Pregunta, marca, modelo, año y página esperada. None indica falta de evidencia.
@@ -41,7 +41,7 @@ def main():
             continue
         if args.pagina_completa:
             documentos = ampliar_contexto(documentos, args.url, args.index)
-        respuesta = generar_respuesta(pregunta, documentos, args.modelo_local)
+        respuesta, fuentes = responder_con_fuentes(pregunta, documentos, args.modelo_local)
         paginas = [doc["page"] for doc in documentos]
         print(f"\n{pregunta}\nPáginas recuperadas: {paginas}", flush=True)
         if pagina is None:
@@ -52,8 +52,7 @@ def main():
         else:
             con_respuesta += 1
             paginas_encontradas += pagina in paginas
-            fuentes = respuesta.split("\nSources:\n")[-1].splitlines()
-            cita = any(linea.endswith(f" · PDF page {pagina}") for linea in fuentes)
+            cita = any(f["pagina"] == pagina for f in fuentes)
             citas += cita
             print(f"Página esperada: {pagina} | Citada: {'sí' if cita else 'no'}")
         print(respuesta, flush=True)

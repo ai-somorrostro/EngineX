@@ -3,13 +3,12 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field, StringConstraints
 
-from rag.indexar_manuales import peticion
+from rag.elastic import peticion, url_indice
 
 router = APIRouter(prefix="/conversaciones")
 Sesion = Annotated[UUID, Header(alias="X-Chat-Session")]
@@ -57,9 +56,8 @@ class Chat(BaseModel):
 
 
 def indice():
-    base = os.getenv("ELASTIC_URL", "http://127.0.0.1:9201").rstrip("/")
     historial = os.getenv("ELASTIC_HISTORY_INDEX", "enginex-historial")
-    return f"{base}/{quote(historial + '-chats', safe='')}"
+    return url_indice(f"{historial}-chats")
 
 
 def huella(sesion):
@@ -108,14 +106,16 @@ def guardar(chat_id: UUID, sesion: Sesion, chat: Chat):
     actual = elastic(url, "GET")
     if actual is None and chat.revision == 0:
         control = "op_type=create"
-    elif actual and actual["_source"]["revision"] == chat.revision:
+    elif actual and actual["_source"].get("revision") == chat.revision:
         control = f'if_seq_no={actual["_seq_no"]}&if_primary_term={actual["_primary_term"]}'
     else:
         raise HTTPException(409, "El chat cambió en otra pestaña. Vuelve a abrirlo.")
     chat.revision += 1
     datos = chat.model_dump()
     elastic(f"{url}?refresh=wait_for&{control}", "PUT", {
-        **datos, "id": str(chat_id), "propietario": huella(sesion),
+        **datos,
+        "id": str(chat_id),
+        "propietario": huella(sesion),
         "fecha": datetime.now(timezone.utc).isoformat(),
     })
     return chat

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101010">
+  <meta name="description" content="Consulta fichas técnicas, vistas 360° y manuales de coches en Enginex.">
+  <title>{% block titulo %}{{ "Asistente · Enginex" if seccion == "asistente" else "Enginex" }}{% endblock %}</title>
+  <link rel="icon" href="/static/marca-x.png" type="image/png">
+  <link rel="stylesheet" href="/static/base.css">
+  {% if seccion in ('inicio', 'catalogo') %}
+    <link rel="stylesheet" href="/static/catalogo.css">
+    <script type="module" src="/static/catalogo.js"></script>
+  {% endif %}
+</head>
+<body{% if seccion == "asistente" %} class="pagina-chat"{% endif %}>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <header class="cabecera">
+    <div class="ancho cabecera-interior">
+      <a class="marca" href="/" aria-label="Enginex, inicio">
+        <img src="/static/enginex.png" width="145" height="24" alt="Enginex">
+      </a>
+      <nav aria-label="Principal">
+        {% for clave, ruta, nombre in [('inicio', '/', 'Inicio'), ('catalogo', '/catalogo', 'Catálogo'), ('asistente', '/asistente', 'Asistente'), ('nosotros', '/nosotros', 'Nosotros')] %}
+          <a href="{{ ruta }}"{% if seccion == clave %} aria-current="page"{% endif %}>{{ nombre }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido">
+    {% block contenido %}
+      {% if seccion == 'asistente' %}{% include 'asistente.html' %}{% endif %}
+    {% endblock %}
+  </main>
+
+  {% if seccion != 'asistente' %}
+    <footer class="pie">
+      <div class="ancho pie-interior">
+        <a class="marca" href="/" aria-label="Enginex, inicio">
+          <img src="/static/enginex.png" width="128" height="21" alt="Enginex">
+        </a>
+        <a href="/nosotros">Sobre Enginex</a>
+      </div>
+    </footer>
+
+    {% with flotante = true %}{% include 'asistente.html' %}{% endwith %}
+  {% endif %}
+
+  <script type="module" src="/static/chat.js"></script>
+</body>
+</html>
