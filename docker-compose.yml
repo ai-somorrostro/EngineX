@@ -107,13 +107,23 @@ services:
       - second-node
       - third-node
 
+  ngrok:
+    image: ngrok/ngrok:latest
+    network_mode: host
+    command:
+      - "http"
+      - "8085"
+      - "--url=impairable-margaret-unsurrounded.ngrok-free.dev"
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+
 volumes:
   postgres_data:
   kafka_data:
   prefect_data:
-  elasticsearch_first_data:
-  elasticsearch_second_data:
-  elasticsearch_third_data:
+  # Volúmenes del clúster 9.5.5. Los del antiguo 8.17
+  # (enginex_elasticsearch_*_data) se conservan como respaldo, pero ya no
+  # están declarados aquí para evitar reutilizarlos por error.
   elasticsearch9_first_data:
   elasticsearch9_second_data:
   elasticsearch9_third_data:
