@@ -1,0 +1,20 @@
+{
+  "pregunta": "¿Qué supervisa el TPMS?",
+  "marca": "Mazda",
+  "modelo": "CX-30",
+  "anio": 2026,
+  "respuesta": "El TPMS monitorea la presión de aire de cada neumático.",
+  "fuentes": [
+    {
+      "manual": "mazda/2026-cx-30-owners-manual.md",
+      "pagina": 219,
+      "url": "/manuales/mazda/2026-cx-30-owners-manual.pdf#page=219",
+      "imagenes": [
+        "/imagenes/mazda/cx-30/imagen-c2fccbe1ad3aaf9e962e.png"
+      ]
+    }
+  ],
+  "manual_url": null,
+  "estado": "respondida",
+  "fecha": "2026-12-09T12:09:55.085835Z"
+}

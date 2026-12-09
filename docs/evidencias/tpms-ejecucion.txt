@@ -1,0 +1,10 @@
+Prueba del TPMS del Mazda CX-30 de 2026
+Ruta web: POST http://127.0.0.1:8085/api/chat/respuesta
+Fecha UTC de la respuesta: 2026-12-09T12:09:55.085835Z
+Estado HTTP: 200
+Tiempo de la consulta: 1.997168 s
+Resultado: El TPMS monitorea la presión de aire de cada neumático.
+Fuente: mazda/2026-cx-30-owners-manual.md, página 219 del PDF
+
+Registro de FastAPI:
+INFO:     127.0.0.1:44380 - "POST /chat/respuesta HTTP/1.1" 200 OK

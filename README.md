@@ -10,53 +10,60 @@ orquestado para descargar, fragmentar e indexar manuales.
 
 ```mermaid
 flowchart TD
-    A["Fuentes: PDF y fichas CSV"] --> B["Scraper / carga local"]
-    B --> C["Prefect: fragmentación e imágenes"]
-    C --> D["Markdown + imágenes"]
-    D --> E["Indexador de manuales"]
-    E --> F["Elasticsearch 9.5.5"]
-    C --> G["Kafka: rag-chunks"]
-    G --> H["Polars + PostgreSQL"]
-    I["Pregunta en castellano"] --> J["Flask: catálogo y chat"]
-    J --> K["FastAPI: API de Antonio"]
-    K --> L["Qwen traduce la consulta"]
-    L --> F
-    F --> M["MiniLM recupera páginas"]
-    M --> N["Qwen responde con fuentes"]
-    N --> J
+    A["PDF y CSV"] --> B["Extracción y fragmentación"]
+    B --> C["Markdown e imágenes"]
+    C --> D["MiniLM e indexador"]
+    D --> E["Índice de manuales en Elasticsearch"]
+    B --> F["Kafka → Polars → PostgreSQL"]
+    G["Pregunta en la web"] --> H{"Reglas del chat"}
+    H -->|Catálogo| I["API: consulta CSV y manuales disponibles"]
+    H -->|Manual| J["Completa marca, modelo y año"]
+    J --> K["API: Qwen prepara la consulta en inglés"]
+    K --> L["MiniLM convierte la consulta en un vector"]
+    L --> M["Elasticsearch filtra por coche y recupera fragmentos"]
+    E --> M
+    M --> N["Qwen redacta en castellano"]
+    N --> O["Web: respuesta, citas e imágenes disponibles"]
+    I --> O
 ```
 
-- **Documentos.** Los PDF van en `data/docs/<marca>/` y los CSV en
-  `data/csv/`. El proceso genera Markdown por marca y conserva la página del PDF
-  o la fila del CSV, además del identificador y la fuente de cada fragmento.
-  Por defecto, corta el texto en bloques de 800 caracteres con 100 de solape.
-- **Imágenes.** Se guardan en `data/images/<marca>/<modelo>/`. El proceso guarda
-  una sola copia de cada imagen repetida dentro del mismo modelo y conserva las
-  referencias desde las páginas donde aparece. Puedes verlas al abrir el PDF.
-- **Búsqueda.** Qwen 3.8 de 27B prepara la pregunta en inglés. MiniLM la
-  convierte en un vector y Elasticsearch recupera páginas del manual filtrando
-  por marca, modelo y año.
-- **Respuesta.** Qwen lee los fragmentos originales y redacta directamente en
-  castellano conservando las citas. Si las páginas consultadas no dan para
-  responder, el chat muestra un aviso.
-- **Interfaz.** La aplicación Flask de `Web/` ofrece el catálogo y el chat.
-  Escribe primero tu pregunta; Antonio pide el coche cuando haga falta y
-  recuerda el vehículo durante la conversación. Si cambias de coche, puede
-  repetir la última consulta para el nuevo vehículo. Si hay varios años,
-  permite elegir uno.
-- **Conversaciones.** Puedes crear, reabrir y borrar chats. Se guardan en
-  Elasticsearch y se asocian a una sesión del navegador.
-- **Respuestas visuales.** Los procedimientos aparecen como pasos numerados.
-  Si hay imágenes extraídas de una página citada, el chat muestra una
-  selección de esa página.
-- **Catálogo.** Puedes pedir «Lista los modelos de Audi» sin rellenar el
-  vehículo. «Lístame los 10 coches con más potencia de Mazda» ordena los
-  modelos con cifras de potencia en el CSV. Audi tiene manuales disponibles,
-  pero el catálogo todavía carece de datos de potencia para esa marca.
-- **Videollamada.** La página `/videollamada` captura audio y una imagen de la
-  cámara. Qwen3-ASR transcribe localmente, el asistente consulta el manual y
-  responde con voz si está disponible el servicio TTS configurado.
+### Preparación de los documentos
 
+1. [`loader.py`](rag/loader.py) extrae el texto y las imágenes por página de los PDF en
+   `data/docs/<marca>/` y lee los registros de los CSV de `data/csv/`.
+2. [`chunking.py`](rag/chunking.py) divide el texto en fragmentos de hasta
+   800 caracteres con 100 de solape por defecto. El solape conserva parte del
+   texto anterior para mantener el contexto al cortar.
+3. [`run_chunking.py`](rag/run_chunking.py) guarda los fragmentos en
+   `data/markdown/` con su identificador, documento y página del PDF o fila del
+   CSV. Las imágenes quedan en `data/images/<marca>/<modelo>/`. El nombre
+   incluye una huella de la imagen para reutilizar la misma copia dentro del
+   modelo y conservar las referencias desde cada página.
+4. [`indexar_manuales.py`](rag/indexar_manuales.py) usa MiniLM para convertir
+   los fragmentos de los manuales en vectores y los guarda en Elasticsearch
+   junto con los datos del coche y la página de origen.
+
+### Del mensaje a la respuesta
+
+- [El código del chat](Web/static/conversacion.js) distingue con reglas las
+  peticiones de catálogo, como «Lístame los modelos de Audi». Para las preguntas
+  de manual, usa el coche recordado en la conversación y pide los datos que
+  falten. Al mencionar otro coche, puede repetir la última consulta con ese
+  vehículo. Si hay manuales de varios años, permite elegir.
+- La web Flask reenvía la consulta a [la API del asistente](rag/api.py).
+  [La búsqueda](rag/retrieval_chat.py) usa Qwen para preparar la consulta en
+  inglés, MiniLM para convertirla en un vector y Elasticsearch para compararla
+  con los fragmentos filtrados por marca, modelo y año.
+- Qwen redacta directamente en castellano a partir de los fragmentos. La web
+  muestra la página citada y, cuando están disponibles, imágenes extraídas de
+  esa página. Si los fragmentos no bastan, muestra un aviso.
+- [Las conversaciones](rag/conversaciones.py) se guardan en Elasticsearch por
+  sesión del navegador. La web permite reabrirlas, continuar con el mismo coche
+  y borrarlas.
+- El catálogo lista marcas y modelos disponibles. Las consultas sobre potencia
+  se ordenan con las cifras que existan en los CSV.
+- La videollamada captura audio y una imagen de la cámara. Qwen3-ASR transcribe
+  el audio en local y el asistente puede devolver voz mediante el servicio TTS.
 
 ## Dónde está cada cosa
 
@@ -71,14 +78,15 @@ flowchart TD
 
 ## Puesta en marcha local
 
-Se necesita Docker Compose, un entorno Python del proyecto con las dependencias
-de `rag/`, Ollama con el modelo `qwen3.8:27b` y acceso a los archivos y pesos
-locales. El repositorio no incluye un manifiesto de dependencias Python para
-`rag/`; `Web/requirements.txt` instala solo las dependencias de Flask. Para
-arrancar la base local de Web también hacen falta ejecutables de PostgreSQL
-(`pg_config`, o configura `ENGINEX_POSTGRES_BIN`). Los manuales, imágenes y
-pesos no se distribuyen en Git. Elasticsearch usa `vm.max_map_count >= 262144`
-en Linux.
+Se necesita Docker Compose y un entorno Python `.venv` con las dependencias de
+`rag/`. El repositorio incluye `Web/requirements.txt` para Flask. Para el
+PostgreSQL local de la web también hacen falta los ejecutables de PostgreSQL
+(`pg_config` o `ENGINEX_POSTGRES_BIN`). En Linux, Elasticsearch requiere
+`vm.max_map_count >= 262144`.
+
+Los manuales, imágenes y pesos se preparan en el equipo donde se ejecuta
+EngineX. Consulta [las carpetas de los modelos](modelos/README.md) y elige
+el motor que corresponda a tu copia antes de arrancar la API.
 
 ### 1. Arrancar los servicios de datos
 
@@ -117,8 +125,9 @@ está pensado para uso local. No expongas directamente sus puertos.
 
 ### 2. Cargar los manuales en Elasticsearch
 
-Los comandos Python usan `http://127.0.0.1:9201` por defecto. Si los Markdown
-ya están en `data/markdown`, crea o actualiza el índice así:
+Activa el entorno Python del proyecto. Si ya tienes los Markdown en
+`data/markdown`, crea o actualiza el índice de Elasticsearch. La dirección
+por defecto es `http://127.0.0.1:9201`.
 
 ```sh
 python -m rag.indexar_manuales
@@ -137,15 +146,32 @@ también los fragmentos al flujo Kafka, omite esa opción y asegúrate de que
 Kafka esté disponible. Añade `--force` para volver a generar los Markdown
 existentes o `--file ruta/al/manual.pdf` para procesar un solo documento.
 `rag.indexar_manuales` ofrece `--markdown-dir`, `--url` y `--index` para
-cambiar las entradas del indexador.
+cambiar las entradas del indexador. Comprueba que el Markdown del manual tiene
+las referencias de página y que las imágenes referenciadas existen. Puedes
+comprobar cuántos fragmentos tiene el índice con
+`curl -fsS http://127.0.0.1:9201/enginex-manuales/_count`.
 
 ### 3. Arrancar la API y la web
 
-En una terminal, arranca la API del asistente:
+En la raíz del proyecto, abre una terminal y carga el entorno:
 
 ```sh
 source .venv/bin/activate
-uvicorn rag.api:app --host 127.0.0.1 --port 8000
+source modelos/entorno.sh
+```
+
+- **Versión con Ollama.** Si el script define `OLLAMA_HOST`, inicia
+  `ollama serve` en otra terminal con el mismo script cargado y comprueba
+  mediante `ollama list` que está disponible `qwen3.8:27b`.
+- **Versión con llama.cpp.** Si el script define `LLAMA_MODEL_PATH`, comprueba
+  que existen el GGUF configurado y `llama-server` en
+  `modelos/programas/llama.cpp/`. La API inicia ese servidor local al cargar el
+  modelo. En esta versión, los pesos de chat están en `modelos/chat/`.
+
+Arranca FastAPI en la terminal de la raíz:
+
+```sh
+python -m uvicorn rag.api:app --host 127.0.0.1 --port 8000
 ```
 
 En otra terminal, inicia el PostgreSQL **local de la aplicación Web**, importa
@@ -160,14 +186,24 @@ python importar_datos.py
 python -m flask --app app run --host 127.0.0.1 --port 8085
 ```
 
-Abre [http://127.0.0.1:8085](http://127.0.0.1:8085). Prueba «Lístame los
-modelos de Audi» para el catálogo o pregunta «¿Qué supervisa el TPMS?» y
-responde «Mazda CX-30 de 2026» cuando Antonio pida el vehículo. La respuesta
-debe citar la página 219. Para cerrar PostgreSQL local:
+Abre el [asistente web](http://127.0.0.1:8085/asistente). Si Flask se ejecuta
+en el clúster, reenvía el puerto `8085` a tu equipo desde la vista **Puertos**
+de VS Code Remote SSH y abre la dirección local que indique VS Code.
 
-```sh
-bash postgres_local.sh stop
-```
+1. Escribe «Lístame los modelos de Audi». Si Audi está disponible en los datos,
+   el chat debe devolver la lista sin pedir un vehículo.
+2. En un chat nuevo escribe «¿Qué supervisa el TPMS?» y responde «Mazda CX-30
+   de 2026» cuando pida el coche. Con el manual de la prueba, la respuesta
+   esperada es que supervisa la presión de los neumáticos y la cita esperada
+   es la página 219 del PDF.
+3. Para comprobar un caso sin respuesta, pregunta cómo cambiar los frenos.
+   En las pruebas de este manual se recuperaron advertencias sobre los frenos
+   y el chat avisó de que esas páginas no explicaban el procedimiento.
+
+Si el catálogo funciona y el chat muestra «No se pudo preparar la búsqueda en
+inglés», revisa el modelo de chat. Comprueba que la API se inició con el
+entorno de la versión que estás usando, que los pesos están disponibles y
+que el motor local puede cargarlos. Revisa la salida de la terminal de FastAPI.
 
 La base PostgreSQL local de `Web/` escucha por defecto en el puerto `55432` y
 guarda los datos en `Web/.postgres-local`. Es independiente del servicio
@@ -207,13 +243,9 @@ python -m rag.automatizaciones --stop
 
 El comando de parada detiene esos procesos locales; no para Docker. El panel
 de Prefect está en `http://127.0.0.1:4200`. Para procesar documentos
-directamente sin mantener los workers, ejecuta el flujo. Si cambió el catálogo
-y el PostgreSQL local de Web está en marcha, sincroniza también esa base:
-
-```sh
-python -m rag.run_chunking --no-kafka
-python -m rag.actualizar_web
-```
+directamente sin mantener los workers, ejecuta el flujo. Sigue el paso de [carga de manuales](#2-cargar-los-manuales-en-elasticsearch).
+Cuando cambie el catálogo y esté en marcha PostgreSQL local de Web, sincroniza
+esa base con `python -m rag.actualizar_web`.
 
 El consumidor de Kafka espera el topic `rag-chunks`, limpia y transforma los
 mensajes con Polars y guarda documentos, fragmentos e imágenes en PostgreSQL.
@@ -230,7 +262,9 @@ por Kafka en `enginex.documents` o por HTTP en el puerto 8080 y escribe el
 
 FastAPI publica documentación interactiva en
 [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). Los endpoints
-principales son:
+principales son los siguientes. El navegador usa las rutas `/api/chat/…` de
+Flask, que reenvía las peticiones a FastAPI. El ejemplo de abajo llama
+directamente a FastAPI para comprobar la respuesta y sus fuentes.
 
 | Endpoint | Uso |
 | --- | --- |
@@ -249,6 +283,13 @@ curl -fsS http://127.0.0.1:8000/chat/respuesta \
   -H 'Content-Type: application/json' \
   -d '{"pregunta":"¿Qué supervisa el TPMS?","marca":"Mazda","modelo":"CX-30","anio":2026,"anterior":""}'
 ```
+
+Prueba del TPMS desde la web: [petición](docs/evidencias/tpms-peticion.json),
+[respuesta con la página citada](docs/evidencias/tpms-respuesta.json) y
+[registro de ejecución](docs/evidencias/tpms-ejecucion.txt).
+La [traza de una repetición de la consulta](docs/evidencias/tpms-traza.json)
+recoge la pregunta en inglés, los filtros enviados, las páginas recuperadas
+y la fuente citada.
 
 Los endpoints de conversaciones requieren la cabecera `X-Chat-Session` con un
 UUID. La interfaz Flask la gestiona por el navegador. Las fuentes pueden
@@ -346,9 +387,10 @@ obtuvo 8/10. Elegimos MiniLM por ese resultado y por su menor coste de cálculo.
 | Inkling 2 Mini `UD-Q4_K_M` | Citó mejor las páginas de la pila del mando. Necesitó ajustes en Ollama y tardó 6,4 s de mediana, frente a 0,7 s de Qwen 2.5 VL, en una prueba aparte con los mismos fragmentos. Ambos acertaron las dos pruebas de imagen. |
 | **`qwen3.8:27b`** | Modelo actual. En la pregunta sobre el cambio de aceite avisó de que faltaba el procedimiento. Su mediana fue de 1,63 s con el modelo cargado y los fragmentos ya recuperados. |
 
-Qwen 3.8 se ejecuta con Ollama. MiniLM se descarga y cachea mediante
-Sentence Transformers. Para el modelo ASR local, configura `ASR_MODEL_DIR`
-con la ruta a los pesos Qwen3-ASR-1.7B.
+Estas pruebas de generación se hicieron con Ollama. Los tiempos de Inkling y
+Qwen se midieron con los fragmentos ya recuperados. Para configurar el motor
+y los pesos de tu versión, consulta
+[el arranque de la API](#3-arrancar-la-api-y-la-web).
 
 ### Clasificación de imágenes
 
@@ -360,8 +402,8 @@ ejemplos etiquetados. **Clef Flash** acertó 318/323, **d1-2B** acertó 317/323 
 
 ## Evaluación
 
-En la última ronda, **las seis preguntas con página esperada la recuperaron y
-la citaron** entre las pruebas de Mazda y Audi. Las dos preguntas de Mazda sin
+En la ronda documentada, el asistente **recuperó y citó la página esperada
+en las seis preguntas que tenían una** entre las pruebas de Mazda y Audi. Las dos preguntas de Mazda sin
 evidencia mostraron el aviso. La demo consultaba el índice compartido de Mazda.
 Audi se evaluó con un índice aparte que contenía manuales del A3 y del Q4 e-tron
 de 2026. Desde el navegador, las dos consultas posteriores a la primera

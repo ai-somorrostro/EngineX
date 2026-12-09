@@ -1,0 +1,72 @@
+{
+  "metodo": "Ejecucion de prueba del controlador POST /chat/respuesta con Qwen, MiniLM y Elasticsearch locales",
+  "peticion": {
+    "pregunta": "¿Qué supervisa el TPMS?",
+    "marca": "Mazda",
+    "modelo": "CX-30",
+    "anio": 2026,
+    "anterior": ""
+  },
+  "consulta_en_ingles": "What does the TPMS monitor?",
+  "herramienta": "Busqueda de manuales",
+  "indice": "enginex-manuales",
+  "filtros_enviados": [
+    {
+      "term": {
+        "make": "mazda"
+      }
+    },
+    {
+      "term": {
+        "model": "cx-30"
+      }
+    },
+    {
+      "term": {
+        "year": 2026
+      }
+    }
+  ],
+  "consulta_elasticsearch": "similitud coseno",
+  "fragmentos_recuperados": [
+    {
+      "manual": "mazda/2026-cx-30-owners-manual.md",
+      "pagina": 219,
+      "puntuacion": 1.672467
+    },
+    {
+      "manual": "mazda/2026-cx-30-owners-manual.md",
+      "pagina": 326,
+      "puntuacion": 1.5212061
+    },
+    {
+      "manual": "mazda/2026-cx-30-owners-manual.md",
+      "pagina": 306,
+      "puntuacion": 1.516542
+    },
+    {
+      "manual": "mazda/2026-cx-30-owners-manual.md",
+      "pagina": 221,
+      "puntuacion": 1.4962269
+    },
+    {
+      "manual": "mazda/2026-cx-30-owners-manual.md",
+      "pagina": 220,
+      "puntuacion": 1.4910576
+    }
+  ],
+  "resultado": {
+    "fecha": "2026-12-09T12:12:51.794937Z",
+    "respuesta": "El TPMS monitorea la presión de aire de cada neumático.",
+    "fuentes": [
+      {
+        "manual": "mazda/2026-cx-30-owners-manual.md",
+        "pagina": 219,
+        "url": "/manuales/mazda/2026-cx-30-owners-manual.pdf#page=219",
+        "imagenes": [
+          "/imagenes/mazda/cx-30/imagen-c2fccbe1ad3aaf9e962e.png"
+        ]
+      }
+    ]
+  }
+}
