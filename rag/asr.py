@@ -1,3 +1,4 @@
+import gc
 import io
 import json
 import os
@@ -38,6 +39,17 @@ def _remapear_clave(clave: str) -> str | None:
         if clave.startswith(origen):
             return destino + clave[len(origen):]
     return None
+
+
+def liberar_asr():
+    global _modelo, _procesador, _dispositivo, _dtype
+    with _lock_carga, _lock_inferencia:
+        if _modelo is None and _procesador is None:
+            return
+        _modelo = _procesador = _dispositivo = _dtype = None
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 def cargar_asr():
