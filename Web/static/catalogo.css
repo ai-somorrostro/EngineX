@@ -123,7 +123,14 @@
 }
 
 .coches[aria-busy="true"] .coche { cursor: progress; }
-.coche { display: block; min-width: 0; border-bottom: 1px solid var(--linea); transition: border-color var(--ritmo); }
+.coche {
+  display: block;
+  min-width: 0;
+  border-bottom: 1px solid var(--linea);
+  transition: border-color var(--ritmo);
+  content-visibility: auto;
+  contain-intrinsic-size: 280px 260px;
+}
 .coche-foto { aspect-ratio: 1.75; }
 .coche-foto img { transition: transform .24s ease-out; }
 

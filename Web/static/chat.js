@@ -2,24 +2,63 @@ import {contestar, nuevoId, pedir} from "./conversacion.js";
 import {cocheDePagina, modeloSinMarca} from "./vehiculo.js";
 
 const porId = id => document.getElementById(id);
-const raiz = porId("asistente-raiz");
-const lanzadores = porId("asistente-lanzadores");
-const abrirBtn = porId("asistente-abrir");
-const panel = porId("asistente-panel");
-const ampliarBtn = porId("asistente-ampliar");
-const cerrarBtn = porId("asistente-cerrar");
-const historialBtn = porId("asistente-historial-btn");
-const historialNav = porId("asistente-historial");
-const listaChats = porId("asistente-chats");
-const campo = porId("asistente-pregunta");
-const mensajesPanel = porId("asistente-mensajes");
-const estado = porId("asistente-estado");
-const formulario = porId("asistente-formulario");
-const borrar = porId("asistente-borrar");
-const nuevo = porId("asistente-nuevo");
-const controles = [porId("asistente-enviar"), nuevo, borrar, historialBtn];
+const fotosCocheCache = new Map();
+let temporizadorPresentador = null;
+let consultaFotoId = 0;
 
-const cochePagina = cocheDePagina(raiz.dataset);
+window.addEventListener("pagehide", () => {
+  const abrirBtn = porId("asistente-abrir");
+  const panel = porId("asistente-panel");
+  if (panel && (!abrirBtn || !panel.hidden)) navigator.sendBeacon?.("/api/chat/descargar");
+});
+
+function actualizarCargaModelo(estado) {
+  const carga = porId("asistente-carga");
+  if (carga) carga.hidden = !estado || Boolean(estado.cargado);
+}
+
+if (!window.__enginexCargaModeloEscucha) {
+  window.__enginexCargaModeloEscucha = true;
+  window.addEventListener("enginex:modelo-estado", evento => actualizarCargaModelo(evento.detail));
+}
+
+export function inicializarAsistente() {
+  actualizarCargaModelo(window.__enginexModeloEstado);
+  const raiz = porId("asistente-raiz");
+  if (!raiz || raiz.dataset.iniciado) return;
+  raiz.dataset.iniciado = "1";
+  clearTimeout(temporizadorPresentador);
+
+  const lanzadores = porId("asistente-lanzadores");
+  const abrirBtn = porId("asistente-abrir");
+  const panel = porId("asistente-panel");
+  const ampliarBtn = porId("asistente-ampliar");
+  const cerrarBtn = porId("asistente-cerrar");
+  const historialBtn = porId("asistente-historial-btn");
+  const historialNav = porId("asistente-historial");
+  const listaChats = porId("asistente-chats");
+  const campo = porId("asistente-pregunta");
+  const mensajesPanel = porId("asistente-mensajes");
+  const estado = porId("asistente-estado");
+  const formulario = porId("asistente-formulario");
+  const borrar = porId("asistente-borrar");
+  const nuevo = porId("asistente-nuevo");
+  const cocheFotoContenedor = porId("asistente-coche-foto");
+  const cocheFotoImg = porId("asistente-coche-img");
+  const controles = [porId("asistente-enviar"), nuevo, borrar, historialBtn].filter(Boolean);
+
+  let cochePagina = cocheDePagina(raiz.dataset);
+  const presentador = raiz.querySelector(".asistente-presentador, .asistente-avatar");
+  const presentadorImg = presentador?.querySelector("img");
+  const leerFotos = attr => {
+    try {
+      return JSON.parse(presentador?.dataset[attr] || "[]");
+    } catch {
+      return [];
+    }
+  };
+  const imagenesQuieto = leerFotos("quieto");
+  const imagenesPensando = leerFotos("pensando");
 const chatVacio = () => ({
   titulo: "",
   mensajes: [],
@@ -42,18 +81,75 @@ function elemento(tipo, texto, clase = "") {
   return nodo;
 }
 
-function enlace(ruta, texto, prefijo) {
+function iconoPdf() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "icono-pdf");
+  svg.setAttribute("width", "24");
+  svg.setAttribute("height", "24");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+
+  const hoja = document.createElementNS(ns, "path");
+  hoja.setAttribute("d", "M14.5 2.5H7A2.5 2.5 0 0 0 4.5 5v14A2.5 2.5 0 0 0 7 21.5h10a2.5 2.5 0 0 0 2.5-2.5V7.5l-5-5Z");
+  hoja.setAttribute("fill", "currentColor");
+  hoja.setAttribute("fill-opacity", "0.1");
+  hoja.setAttribute("stroke", "currentColor");
+  hoja.setAttribute("stroke-width", "1.75");
+  hoja.setAttribute("stroke-linejoin", "round");
+
+  const doblez = document.createElementNS(ns, "path");
+  doblez.setAttribute("d", "M14.5 2.5v5h5");
+  doblez.setAttribute("stroke", "currentColor");
+  doblez.setAttribute("stroke-width", "1.75");
+  doblez.setAttribute("stroke-linecap", "round");
+  doblez.setAttribute("stroke-linejoin", "round");
+
+  const trazo = document.createElementNS(ns, "path");
+  trazo.setAttribute("d", "M8.5 14.5c1.5-3.2 2.4-5 2.8-5s.3 1.8-.3 3.7c-.6 1.8 2.2 2.2 4.5 1.3 1.2-.5 1.3-1.3.2-1.5-1.5-.3-5.2.9-7.2 2.4");
+  trazo.setAttribute("stroke", "currentColor");
+  trazo.setAttribute("stroke-width", "1.65");
+  trazo.setAttribute("stroke-linecap", "round");
+  trazo.setAttribute("stroke-linejoin", "round");
+
+  svg.append(hoja, doblez, trazo);
+  return svg;
+}
+
+function enlace(ruta, texto, prefijo, icono = null) {
   if (typeof ruta !== "string" || !ruta.startsWith(prefijo)) return elemento("span", texto);
-  const a = elemento("a", texto);
+  const a = elemento("a", icono ? "" : texto);
+  if (icono) {
+    a.append(icono);
+    if (texto) a.append(elemento("span", texto));
+  }
   a.href = ruta;
   a.target = "_blank";
   a.rel = "noopener";
   return a;
 }
 
-function mostrarTexto(destino, texto) {
+function mostrarTexto(destino, texto, figurasCache = null) {
   let lista;
   for (const linea of texto.split(/\n+/).filter(Boolean)) {
+    const imgMatch = linea.trim().match(/^\[\[IMG:(\/imagenes\/[^\]]+)\]\]$/);
+    if (imgMatch) {
+      lista = null;
+      let figura = figurasCache?.get(imgMatch[1]);
+      if (!figura) {
+        figura = elemento("figure", "", "asistente-imagen-inline");
+        const imagen = elemento("img");
+        imagen.src = imgMatch[1];
+        imagen.alt = "Imagen del manual";
+        imagen.loading = "lazy";
+        imagen.addEventListener("error", () => figura.remove());
+        figura.append(imagen);
+        figurasCache?.set(imgMatch[1], figura);
+      }
+      destino.append(figura);
+      continue;
+    }
     const paso = linea.match(/^\s*(?:(\d+)[.)]|[-•])\s+(.+)/);
     if (!paso) {
       lista = null;
@@ -71,29 +167,20 @@ function mostrarTexto(destino, texto) {
 }
 
 function mostrarFuentes(tarjeta, fuentes) {
-  const imagenes = elemento("div", "", "asistente-imagenes");
   const lista = elemento("ul", "", "asistente-fuentes");
   lista.setAttribute("aria-label", "Fuentes consultadas");
-  const vistas = new Set();
   for (const fuente of fuentes) {
     const li = elemento("li");
-    li.append(enlace(fuente.url, `${fuente.manual} · página ${fuente.pagina} del PDF`, "/manuales/"));
+    const link = enlace(fuente.url, "", "/manuales/", iconoPdf());
+    const etiqueta = `${fuente.manual}, página ${fuente.pagina} en PDF`;
+    link.setAttribute("aria-label", `${etiqueta} (abre en otra pestaña)`);
+    link.title = etiqueta;
+    li.append(link);
     lista.append(li);
-    for (const url of fuente.imagenes || []) {
-      if (!url.startsWith("/imagenes/") || vistas.has(url) || vistas.size >= 3) continue;
-      vistas.add(url);
-      const figura = elemento("figure");
-      const imagen = elemento("img");
-      imagen.src = url;
-      imagen.alt = `Imagen del manual, página ${fuente.pagina}`;
-      imagen.loading = "lazy";
-      imagen.addEventListener("error", () => figura.remove());
-      figura.append(imagen, elemento("figcaption", `Página ${fuente.pagina} del manual`));
-      imagenes.append(figura);
-    }
   }
-  if (imagenes.childElementCount) tarjeta.append(imagenes);
-  tarjeta.append(lista);
+  const bloque = elemento("div", "", "asistente-fuentes-bloque");
+  bloque.append(elemento("span", "Fuentes:", "asistente-fuentes-titulo"), lista);
+  tarjeta.append(bloque);
 }
 
 function mostrarExtrasMensaje(tarjeta, mensaje, activo) {
@@ -120,7 +207,7 @@ function mostrarExtrasMensaje(tarjeta, mensaje, activo) {
   if (mensaje.fuentes?.length) mostrarFuentes(tarjeta, mensaje.fuentes);
 
   if (mensaje.manual_url) {
-    const link = enlace(mensaje.manual_url, "Abrir el manual completo", "/manuales/");
+    const link = enlace(mensaje.manual_url, "Abrir el manual completo", "/manuales/", iconoPdf());
     link.classList.add("asistente-manual");
     tarjeta.append(link);
   }
@@ -156,13 +243,63 @@ function mostrarBienvenida() {
   return bloque;
 }
 
+function mostrarFotoCoche(url, coche) {
+  if (!cocheFotoContenedor || !cocheFotoImg) return;
+  if (!url) {
+    cocheFotoContenedor.hidden = true;
+    cocheFotoImg.removeAttribute("src");
+    cocheFotoImg.alt = "";
+    return;
+  }
+  cocheFotoImg.src = url;
+  cocheFotoImg.alt = [coche.marca, coche.modelo, coche.anio].filter(Boolean).join(" ");
+  cocheFotoContenedor.hidden = false;
+}
+
+async function actualizarFotoCoche(coche) {
+  if (!cocheFotoContenedor || !cocheFotoImg) return;
+  const turno = ++consultaFotoId;
+  if (!coche.marca || !coche.modelo) {
+    mostrarFotoCoche(null, coche);
+    return;
+  }
+  if (
+    raiz.dataset.foto
+    && coche.marca === cochePagina.marca
+    && coche.modelo === cochePagina.modelo
+    && (coche.anio || null) === (cochePagina.anio || null)
+  ) {
+    mostrarFotoCoche(raiz.dataset.foto, coche);
+    return;
+  }
+  const clave = `${coche.marca}|${coche.modelo}|${coche.anio || ""}`;
+  if (fotosCocheCache.has(clave)) {
+    mostrarFotoCoche(fotosCocheCache.get(clave), coche);
+    return;
+  }
+  try {
+    const parametros = new URLSearchParams({marca: coche.marca, modelo: coche.modelo});
+    if (coche.anio) parametros.set("anio", coche.anio);
+    const resp = await fetch(`/api/coche/foto?${parametros}`);
+    const datos = resp.ok ? await resp.json() : {foto: null};
+    const url = datos.foto || null;
+    fotosCocheCache.set(clave, url);
+    if (turno === consultaFotoId) mostrarFotoCoche(url, coche);
+  } catch {
+    if (turno === consultaFotoId) mostrarFotoCoche(null, coche);
+  }
+}
+
 function actualizarCabecera() {
-  borrar.hidden = !chat.revision;
+  if (borrar) borrar.hidden = !chat.revision;
   const vehiculo = [chat.coche.marca, chat.coche.modelo, chat.coche.anio].filter(Boolean).join(" · ");
   const etiquetaVehiculo = porId("asistente-vehiculo");
-  etiquetaVehiculo.textContent = vehiculo;
-  etiquetaVehiculo.hidden = !vehiculo;
+  if (etiquetaVehiculo) {
+    etiquetaVehiculo.textContent = vehiculo;
+    etiquetaVehiculo.hidden = !vehiculo;
+  }
   const coche = chat.coche.marca && chat.coche.modelo ? chat.coche : cochePagina;
+  actualizarFotoCoche(coche);
   let consulta = "";
   if (coche.marca && coche.modelo) {
     const parametros = new URLSearchParams();
@@ -202,12 +339,14 @@ function seleccionar(chatId, datos) {
 }
 
 function toggleHistorial(forzar) {
+  if (!historialBtn || !historialNav) return;
   const abierto = forzar ?? historialBtn.getAttribute("aria-expanded") !== "true";
   if (abrirBtn) historialNav.hidden = !abierto;
   historialBtn.setAttribute("aria-expanded", String(abierto));
 }
 
 async function listarChats(resultados) {
+  if (!listaChats) return;
   resultados ??= await pedir("/conversaciones");
   if (!resultados.length) {
     listaChats.replaceChildren(elemento("li", "Aún no tienes conversaciones guardadas.", "asistente-historial-vacio"));
@@ -244,31 +383,98 @@ async function operar(accion, mensaje = "") {
   }
 }
 
+function mostrarEscribiendo() {
+  const tarjeta = elemento("article", "", "asistente-mensaje asistente-escribiendo");
+  tarjeta.setAttribute("aria-label", "Antonio Lobato está escribiendo");
+  const puntos = elemento("div", "", "escribiendo-puntos");
+  puntos.setAttribute("aria-hidden", "true");
+  puntos.append(elemento("span"), elemento("span"), elemento("span"));
+  tarjeta.append(puntos);
+  return tarjeta;
+}
+
+const esperar = ms => new Promise(resolver => setTimeout(resolver, ms));
+
+async function escribirProgresivamente(tarjeta, mensaje, activo) {
+  const texto = mensaje.texto || "";
+  if (!texto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    mostrarTexto(tarjeta, texto);
+    mostrarExtrasMensaje(tarjeta, mensaje, activo);
+    return;
+  }
+  const tokens = texto.match(/\[\[IMG:\/imagenes\/[^\]]+\]\]|\S+\s*|\s+/g) || [texto];
+  const paso = Math.max(1, Math.ceil(tokens.length / 110));
+  const figurasCache = new Map();
+  let parcial = "";
+  for (let i = 0; i < tokens.length; i += paso) {
+    parcial += tokens.slice(i, i + paso).join("");
+    tarjeta.replaceChildren();
+    mostrarTexto(tarjeta, parcial, figurasCache);
+    mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
+    await esperar(22);
+  }
+  mostrarExtrasMensaje(tarjeta, mensaje, activo);
+  mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
+}
+
+function rotarPresentador(lista) {
+  if (!presentadorImg || !lista.length) return;
+  clearTimeout(temporizadorPresentador);
+  let indice = Math.floor(Math.random() * lista.length);
+  presentadorImg.src = lista[indice];
+  if (lista.length < 2) return;
+
+  function programarSiguiente() {
+    const esperaMs = 4000 + Math.random() * 3000;
+    temporizadorPresentador = setTimeout(() => {
+      const opciones = lista.map((_, i) => i).filter(i => i !== indice);
+      indice = opciones[Math.floor(Math.random() * opciones.length)];
+      presentadorImg.src = lista[indice];
+      programarSiguiente();
+    }, esperaMs);
+  }
+
+  programarSiguiente();
+}
+
 function enviar(texto) {
   texto = texto.trim();
-  if (!texto) return;
+  if (!texto || ocupado) return;
   return operar(async () => {
     if (chat.mensajes.length > 298) throw new Error("Este chat alcanzó su límite. Abre uno nuevo para seguir.");
+    campo.value = "";
     const siguiente = structuredClone(chat);
     siguiente.titulo ||= texto.slice(0, 80);
     const pregunta = {rol: "usuario", texto};
     siguiente.mensajes.push(pregunta);
     if (!chat.mensajes.length) mensajesPanel.replaceChildren();
-    mensajesPanel.append(mostrarMensaje(pregunta, false));
+    const escribiendo = mostrarEscribiendo();
+    mensajesPanel.append(mostrarMensaje(pregunta, false), escribiendo);
     mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
+    rotarPresentador(imagenesPensando);
     try {
-      siguiente.mensajes.push({rol: "asistente", ...await contestar(siguiente, texto)});
+      const respuesta = {rol: "asistente", ...await contestar(siguiente, texto)};
+      rotarPresentador(imagenesQuieto);
+      siguiente.mensajes.push(respuesta);
+      const tarjeta = elemento("article", "", "asistente-mensaje asistente");
+      tarjeta.setAttribute("aria-label", "Antonio Lobato");
+      escribiendo.replaceWith(tarjeta);
+      await escribirProgresivamente(tarjeta, respuesta, true);
       seleccionar(id, await pedir("/conversaciones/" + id, "PUT", siguiente));
       await listarChats();
       if (!panel.hidden) campo.focus({preventScroll: true});
     } catch (error) {
+      rotarPresentador(imagenesQuieto);
       mostrarChat();
       throw error;
+    } finally {
+      escribiendo.remove();
     }
-  }, "Preparando respuesta…");
+  });
 }
 
 function iniciarConversaciones() {
+  fetch("/api/chat/cargar", {method: "POST"}).catch(() => {});
   if (iniciado || ocupado) return;
   mostrarChat();
   operar(async () => {
@@ -302,11 +508,28 @@ function cerrarPanel() {
 if (abrirBtn) {
   abrirBtn.addEventListener("click", abrirPanel);
   cerrarBtn?.addEventListener("click", cerrarPanel);
+  ampliarBtn?.addEventListener("click", evento => {
+    if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey || evento.button !== 0) return;
+    evento.preventDefault();
+    const destino = ampliarBtn.href;
+    if (window.enginexNavegar) {
+      window.enginexNavegar(destino, {desdeAsistente: true});
+      return;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      location.href = destino;
+      return;
+    }
+    panel.classList.add("ampliando");
+    setTimeout(() => {
+      location.href = destino;
+    }, 230);
+  });
   panel.addEventListener("keydown", evento => {
     if (evento.key === "Escape") cerrarPanel();
   });
 }
-historialBtn.addEventListener("click", () => toggleHistorial());
+historialBtn?.addEventListener("click", () => toggleHistorial());
 
 formulario.addEventListener("submit", evento => {
   evento.preventDefault();
@@ -324,7 +547,7 @@ nuevo.addEventListener("click", () => operar(async () => {
   await listarChats();
   campo.focus();
 }));
-borrar.addEventListener("click", () => {
+borrar?.addEventListener("click", () => {
   if (ocupado || !confirm("¿Borrar esta conversación y sus mensajes?")) return;
   operar(async () => {
     await pedir("/conversaciones/" + id, "DELETE");
@@ -334,9 +557,23 @@ borrar.addEventListener("click", () => {
   });
 });
 
+raiz.addEventListener("enginex:navegado", () => {
+  cochePagina = cocheDePagina(raiz.dataset);
+  if (!chat.mensajes.length) {
+    chat = chatVacio();
+    mostrarChat();
+  } else {
+    actualizarCabecera();
+  }
+});
+
 actualizarCabecera();
+rotarPresentador(imagenesQuieto);
 if (!abrirBtn) {
   iniciarConversaciones();
 } else if (sessionStorage.getItem("enginex.chat.abierto") === "1") {
   abrirPanel();
 }
+}
+
+inicializarAsistente();

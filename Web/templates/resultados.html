@@ -3,7 +3,7 @@
   <a class="coche" href="/coches/{{ coche.ruta_pdf|urlencode }}?codigo={{ coche.codigo|urlencode }}{% if consulta %}&amp;{{ consulta }}{% endif %}"
      target="_blank" rel="noopener">
     <div class="foto-modelo coche-foto{% if not coche.portada %} sin-foto{% endif %}">
-      {% if coche.portada %}<img src="{{ coche.portada }}" alt="" loading="lazy">{% endif %}
+      {% if coche.portada %}<img src="{{ coche.portada }}" alt="" loading="lazy" decoding="async">{% endif %}
     </div>
     <div class="coche-info">
       <span class="coche-nombre">{{ coche.modelo }}</span>
@@ -15,6 +15,6 @@
 </div>
 <div class="catalogo-mas" id="mas-resultados"{% if not siguiente %} hidden{% endif %}>
   {% if siguiente %}
-    <a class="enlace" href="/catalogo?{% if consulta %}{{ consulta }}&amp;{% endif %}pagina={{ filtros.pagina + 1 }}">Cargar más coches</a>
+    <a class="enlace" href="/?{% if consulta %}{{ consulta }}&amp;{% endif %}pagina={{ filtros.pagina + 1 }}#catalogo">Cargar más coches</a>
   {% endif %}
 </div>

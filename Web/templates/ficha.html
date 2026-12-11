@@ -4,7 +4,7 @@
 {% block contenido %}
 {% set giratoria = fotos|length > 1 %}
 <article class="ancho ficha">
-  <a class="enlace volver" href="/catalogo{% if consulta %}?{{ consulta }}{% endif %}"><span aria-hidden="true">←</span> Volver al catálogo</a>
+  <a class="enlace volver" href="/{% if consulta %}?{{ consulta }}{% endif %}#catalogo"><span aria-hidden="true">←</span> Volver al catálogo</a>
   <h1>{{ coche.modelo }}{% if edicion %} <span class="ficha-anio">{{ edicion }}</span>{% endif %}</h1>
 
   <div class="ficha-columnas">

@@ -1,11 +1,18 @@
+import hashlib
 import os
 import re
 import urllib.error
 import urllib.request
+from pathlib import Path
 from urllib.parse import quote, urlencode
 
 import psycopg
 from flask import Flask, Response, abort, redirect, render_template, request, send_file
+
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
 
 from base_datos import (
     IMAGENES,
@@ -14,6 +21,7 @@ from base_datos import (
     conectar,
     ficha_coche,
     fichas_modelo,
+    foto_coche,
     opciones_filtros,
 )
 
@@ -38,6 +46,26 @@ TRACCIONES = {
 
 CHAT_API = os.environ.get("ENGINEX_CHAT_API_URL", "http://127.0.0.1:8000").rstrip("/")
 app = Flask(__name__)
+
+
+def _fotos_lobato(estado):
+    carpeta = os.path.join(app.static_folder, "lobato", estado)
+    if not os.path.isdir(carpeta):
+        return []
+    extensiones = (".png", ".jpg", ".jpeg", ".webp", ".avif")
+    return sorted(
+        f"/static/lobato/{estado}/{nombre}"
+        for nombre in os.listdir(carpeta)
+        if nombre.lower().endswith(extensiones)
+    )
+
+
+@app.context_processor
+def datos_lobato():
+    return {
+        "lobato_quieto": _fotos_lobato("quieto"),
+        "lobato_pensando": _fotos_lobato("pensando"),
+    }
 
 
 def leer_filtros():
@@ -83,7 +111,8 @@ def especificaciones(coche):
 def contexto_resultados(conexion, filtros):
     coches, total, siguiente = buscar_coches(conexion, filtros)
     for coche in coches:
-        coche["portada"] = next(rutas_fotos(coche["ruta_imagenes"]), None)
+        portada = next(rutas_fotos(coche["ruta_imagenes"]), None)
+        coche["portada"] = f"{portada}?w=640" if portada else None
     return {
         "coches": coches,
         "total": total,
@@ -94,21 +123,26 @@ def contexto_resultados(conexion, filtros):
 
 
 @app.get("/")
-@app.get("/catalogo")
 def catalogo():
     filtros = leer_filtros()
     with conectar() as conexion:
         contexto = contexto_resultados(conexion, filtros)
         marcas, anios, carburantes = opciones_filtros(conexion)
-    seccion = "inicio" if request.path == "/" else "catalogo"
     return render_template(
         "catalogo.html",
         **contexto,
-        seccion=seccion,
+        seccion="inicio",
         marcas=marcas,
         anios=anios,
         carburantes=carburantes,
     )
+
+
+@app.get("/catalogo")
+def redirigir_catalogo():
+    filtros = leer_filtros()
+    consulta = consulta_catalogo(filtros)
+    return redirect(f"/?{consulta}#catalogo" if consulta else "/#catalogo", code=307)
 
 
 @app.get("/catalogo/resultados")
@@ -135,7 +169,8 @@ def detalle(ruta):
     if "/" not in ruta:
         # Los enlaces antiguos apuntaban al modelo. Ahora llevan a sus manuales.
         filtros["q"] = ruta[:100]
-        return redirect(f"/catalogo?{consulta_catalogo(filtros)}", code=307)
+        consulta = consulta_catalogo(filtros)
+        return redirect(f"/?{consulta}#catalogo" if consulta else "/#catalogo", code=307)
 
     with conectar() as conexion:
         coche = ficha_coche(conexion, ruta, request.args.get("codigo", ""))
@@ -215,9 +250,44 @@ def ver_imagen_manual(ruta):
     return servir_archivo(IMAGENES, ruta, ".png", "imagenes")
 
 
+CACHE_FOTOS = Path(app.root_path) / ".cache_fotos"
+
+
+def servir_miniatura(archivo, ancho):
+    CACHE_FOTOS.mkdir(parents=True, exist_ok=True)
+    clave = hashlib.sha1(f"{archivo}:{ancho}".encode()).hexdigest()
+    destino = CACHE_FOTOS / f"{clave}.webp"
+    if not destino.exists() or destino.stat().st_mtime < archivo.stat().st_mtime:
+        temporal = CACHE_FOTOS / f"{clave}.{os.getpid()}.tmp.webp"
+        with Image.open(archivo) as imagen:
+            imagen.thumbnail((ancho, ancho), Image.Resampling.LANCZOS)
+            imagen.save(temporal, format="WEBP", quality=82, method=4)
+        os.replace(temporal, destino)
+    return send_file(destino, mimetype="image/webp", max_age=86400)
+
+
 @app.get("/fotos/<path:ruta>")
 def ver_foto(ruta):
-    return servir_archivo(IMAGENES, ruta, ".png")
+    archivo = archivo_local(IMAGENES, ruta, ".png")
+    if archivo:
+        ancho = request.args.get("w", type=int)
+        if ancho and 200 <= ancho <= 1200 and Image is not None:
+            return servir_miniatura(archivo, ancho)
+        return send_file(archivo, max_age=86400)
+    abort(404)
+
+
+@app.get("/api/coche/foto")
+def api_coche_foto():
+    marca = request.args.get("marca", "").strip()[:40]
+    modelo = request.args.get("modelo", "").strip()[:80]
+    anio = request.args.get("anio", type=int) or 0
+    if not marca or not modelo:
+        return {"foto": None}
+    with conectar() as conexion:
+        ruta_imagenes = foto_coche(conexion, marca, modelo, anio)
+    foto = next(rutas_fotos(ruta_imagenes), None) if ruta_imagenes else None
+    return {"foto": foto}
 
 
 @app.get("/api/chat/catalogo")
@@ -233,6 +303,26 @@ def chat_anios():
 @app.post("/api/chat/respuesta")
 def chat_respuesta():
     return reenviar_chat("chat/respuesta")
+
+
+@app.post("/api/chat/interpretar")
+def chat_interpretar():
+    return reenviar_chat("chat/interpretar")
+
+
+@app.post("/api/chat/ping")
+def chat_ping():
+    return reenviar_chat("chat/ping")
+
+
+@app.post("/api/chat/cargar")
+def chat_cargar():
+    return reenviar_chat("chat/cargar")
+
+
+@app.post("/api/chat/descargar")
+def chat_descargar():
+    return reenviar_chat("chat/descargar")
 
 
 @app.get("/api/chat/conversaciones")
@@ -263,6 +353,16 @@ def videollamada():
 @app.post("/api/videollamada/consultar")
 def videollamada_consultar():
     return reenviar_chat("videollamada/consultar", timeout=180)
+
+
+@app.post("/api/videollamada/cargar")
+def videollamada_cargar():
+    return reenviar_chat("videollamada/cargar")
+
+
+@app.post("/api/videollamada/descargar")
+def videollamada_descargar():
+    return reenviar_chat("videollamada/descargar")
 
 
 @app.errorhandler(psycopg.Error)

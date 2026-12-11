@@ -8,10 +8,8 @@
   <title>{% block titulo %}{{ "Asistente · Enginex" if seccion == "asistente" else "Enginex" }}{% endblock %}</title>
   <link rel="icon" href="/static/marca-x.png" type="image/png">
   <link rel="stylesheet" href="/static/base.css">
-  {% if seccion in ('inicio', 'catalogo') %}
-    <link rel="stylesheet" href="/static/catalogo.css">
-    <script type="module" src="/static/catalogo.js"></script>
-  {% endif %}
+  <link rel="stylesheet" href="/static/catalogo.css">
+  <script type="module" src="/static/spa.js"></script>
 </head>
 <body{% if seccion == "asistente" %} class="pagina-chat"{% endif %}>
   <a class="saltar" href="#contenido">Saltar al contenido</a>
@@ -21,7 +19,7 @@
         <img src="/static/enginex.png" width="145" height="24" alt="Enginex">
       </a>
       <nav aria-label="Principal">
-        {% for clave, ruta, nombre in [('inicio', '/', 'Inicio'), ('catalogo', '/catalogo', 'Catálogo'), ('asistente', '/asistente', 'Asistente'), ('nosotros', '/nosotros', 'Nosotros')] %}
+        {% for clave, ruta, nombre in [('inicio', '/', 'Inicio'), ('catalogo', '/#catalogo', 'Catálogo'), ('asistente', '/asistente', 'Asistente'), ('nosotros', '/nosotros', 'Nosotros')] %}
           <a href="{{ ruta }}"{% if seccion == clave %} aria-current="page"{% endif %}>{{ nombre }}</a>
         {% endfor %}
       </nav>
@@ -46,7 +44,5 @@
 
     {% with flotante = true %}{% include 'asistente.html' %}{% endwith %}
   {% endif %}
-
-  <script type="module" src="/static/chat.js"></script>
 </body>
 </html>

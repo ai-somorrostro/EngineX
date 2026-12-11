@@ -418,6 +418,7 @@ function liberarMedios() {
 }
 
 function colgar() {
+  navigator.sendBeacon?.("/api/videollamada/descargar");
   liberarMedios();
   limpiarAudioRespuesta();
   window.close();
@@ -427,11 +428,13 @@ function colgar() {
 btnColgar.addEventListener("click", colgar);
 permisosCaja.addEventListener("cancel", colgar);
 btnReintentar.addEventListener("click", conectarMedios);
+window.addEventListener("pagehide", () => navigator.sendBeacon?.("/api/videollamada/descargar"));
 
 if (!navigator.mediaDevices?.getUserMedia) {
   permisosMensaje.textContent = "Este navegador o URL no permite usar cámara y micrófono (usa localhost o HTTPS).";
   btnReintentar.hidden = true;
   permisosCaja.showModal();
 } else {
+  fetch("/api/videollamada/cargar", {method: "POST"}).catch(() => {});
   conectarMedios();
 }

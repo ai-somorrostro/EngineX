@@ -104,9 +104,13 @@ async function cocheMencionado(texto, marcaActiva) {
 async function completarCoche(coche, texto) {
   const anterior = {...coche};
   const numero = texto.match(patronAnio);
-  const nombre = texto.replace(patronAnio, "").trim()
+  let nombre = texto.replace(patronAnio, "").trim()
     .replace(/\s+(?:de(?:l año)?|from|year)$/i, "")
-    .replace(/^[\s,·]+|[\s,·.]+$/g, "");
+    .replace(/^(?:(?:yo\s+)?(?:tengo|es|mi coche es|llevo|conduzco)|para|de)\s+(?:(?:un|una|el|la|mi)\s+)?/i, "")
+    .replace(/^[-–—\s,·]+|[-–—\s,·.]+$/g, "");
+  if (/\bmiata\b/i.test(nombre) && /\bmx[-\s]?5\b/i.test(nombre)) {
+    nombre = "MX-5 MIATA";
+  }
   const simplificado = nombre.toLocaleLowerCase("es");
   if (nombre && !sinAnioExplicito.test(nombre)) {
     const catalogo = await marcasDisponibles();
@@ -179,16 +183,30 @@ export async function contestar(siguiente, texto) {
   }
 
   const coche = siguiente.coche;
-  const sinAnio = sinAnioExplicito.test(texto);
-  const mencionado = sinAnio || /^\d{4}$/.test(texto) ? null : await cocheMencionado(texto, coche.marca);
-  if (mencionado) {
-    await usarCocheMencionado(siguiente, texto, mencionado);
-  } else if (siguiente.eligiendo && !esPregunta(texto)) {
-    if (await completarCoche(coche, texto) && !/^\d{4}$/.test(texto)) siguiente.anterior = "";
-  } else {
+  const anterior = {...coche};
+  const info = await pedir("/interpretar", "POST", {
+    mensaje: texto,
+    marca: coche.marca || "",
+    modelo: coche.modelo || "",
+    anio: coche.anio ?? null,
+  });
+
+  coche.marca = info.marca || "";
+  coche.modelo = info.modelo || "";
+  coche.anio = info.anio ?? null;
+
+  const norm = v => (v || "").toLowerCase().replace(/[-\s]/g, "");
+  const cambioModelo = norm(anterior.marca) !== norm(coche.marca) || norm(anterior.modelo) !== norm(coche.modelo);
+  if (cambioModelo) siguiente.anterior = "";
+
+  if (info.es_pregunta) {
     siguiente.pendiente = texto;
+  } else if (cambioModelo && !siguiente.pendiente && siguiente.ultima) {
+    siguiente.pendiente = siguiente.ultima;
+    siguiente.anterior = siguiente.contexto_ultima || "";
   }
 
+  const sinAnio = info.sin_anio || sinAnioExplicito.test(texto);
   if (!coche.marca || !coche.modelo || (coche.anio === null && !sinAnio)) {
     siguiente.eligiendo = true;
     return {texto: preguntarDatos(coche)};
