@@ -151,11 +151,24 @@ function activarVisor(visor) {
   document.querySelector("#foto-siguiente").addEventListener("click", () => mostrar(posicion + 1));
 }
 
-const filtros = document.querySelector("#filtros");
-if (filtros) activarFiltros(filtros);
+export function inicializarCatalogo() {
+  const filtros = document.querySelector("#filtros");
+  if (filtros && !filtros.dataset.iniciado) {
+    filtros.dataset.iniciado = "1";
+    activarFiltros(filtros);
+  }
 
-const visor = document.querySelector(".visor.giratorio");
-if (visor) activarVisor(visor);
+  const visor = document.querySelector(".visor.giratorio");
+  if (visor && !visor.dataset.iniciado) {
+    visor.dataset.iniciado = "1";
+    activarVisor(visor);
+  }
 
-const edicion = document.querySelector("#edicion");
-edicion?.addEventListener("change", () => edicion.form.requestSubmit());
+  const edicion = document.querySelector("#edicion");
+  if (edicion && !edicion.dataset.iniciado) {
+    edicion.dataset.iniciado = "1";
+    edicion.addEventListener("change", () => edicion.form.requestSubmit());
+  }
+}
+
+inicializarCatalogo();

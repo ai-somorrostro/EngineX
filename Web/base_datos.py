@@ -103,3 +103,25 @@ def fichas_modelo(conexion, coche):
         )
         ORDER BY anio DESC NULLS LAST, (ruta_pdf LIKE '%%navigation%%'), ruta_pdf, codigo
     """, (coche["marca"], coche["ruta_pdf"], coche["codigo"])).fetchall()
+
+
+def foto_coche(conexion, marca, modelo, anio=0):
+    prefijo = marca.lower() + " "
+    sin_marca = modelo[len(prefijo):].lstrip() if modelo.lower().startswith(prefijo) else modelo
+    clave = "".join(c for c in sin_marca.lower() if c.isalnum())
+    if not clave:
+        return None
+    fila = conexion.execute(f"""
+        SELECT ruta_imagenes FROM catalogo
+        WHERE lower(marca) = lower(%s)
+          AND ruta_pdf <> ''
+          AND ruta_imagenes <> ''
+          AND {CLAVE_MODELO} = %s
+        ORDER BY (%s <> 0 AND %s BETWEEN anio AND anio_hasta) DESC,
+                 anio_hasta DESC NULLS LAST,
+                 (ruta_pdf LIKE '%%navigation%%'),
+                 ruta_pdf,
+                 codigo
+        LIMIT 1
+    """, (marca, clave, anio, anio)).fetchone()
+    return fila["ruta_imagenes"] if fila else None

@@ -23,7 +23,7 @@
     <p id="total-coches" role="status">{{ total }} {{ 'modelo' if total == 1 else 'modelos' }}</p>
   </div>
 
-  <form class="filtros" id="filtros" action="/catalogo" method="get">
+  <form class="filtros" id="filtros" action="/#catalogo" method="get">
     <label class="buscar">
       <span class="solo-lectura">Buscar marca o modelo</span>
       <input type="search" name="q" value="{{ filtros.q }}" placeholder="Buscar marca o modelo" autocomplete="off" maxlength="100">
@@ -45,7 +45,7 @@
   {% include 'resultados.html' %}
   <div class="catalogo-estado" id="estado-catalogo" {% if total %}hidden{% endif %}>
     <p role="status">No se encontraron coches con esos filtros.</p>
-    <a class="enlace" href="/catalogo">Ver todo el catálogo</a>
+    <a class="enlace" href="/#catalogo">Ver todo el catálogo</a>
   </div>
 </section>
 {% endblock %}
