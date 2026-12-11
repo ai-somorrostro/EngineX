@@ -3,40 +3,78 @@ import json
 import re
 from hashlib import sha256
 from pathlib import Path
+from threading import Lock
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
-from embeddings.embedder import LocalEmbedder
-from rag.elastic import peticion
+from prefect import flow, get_run_logger, task
+from prefect.cache_policies import NO_CACHE
+from prefect.futures import as_completed
+from prefect.task_runners import ThreadPoolTaskRunner
+
+from embeddings.embedder import liberar_embedder, obtener_embedder
+from rag.elastic import peticion, url_elasticsearch
 from rag.loader import image_folder
 
-DEFAULT_MARKDOWN_DIR = Path(__file__).resolve().parent.parent / "data" / "markdown"
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DEFAULT_MARKDOWN_DIR = DEFAULT_DATA_DIR / "markdown"
+DEFAULT_IMAGES_DIR = DEFAULT_DATA_DIR / "images"
 _RE_INVISIBLES = re.compile(r"[\u00ad\u200b\x00-\x1f\x7f]")
 _RE_GUION_CORTE = re.compile(r"\u2010\s+")
 _RE_ESPACIOS = re.compile(r"\s+")
+_RE_ANIO = re.compile(r"^(\d{4})(?:[-_]|$)")
 
 
-def leer_fragmentos(archivo: Path, carpeta: Path):
+def _resolver_imagen(archivo: Path, image_path: str, images_dir: Path | None) -> str | None:
+    if images_dir is None or not image_path:
+        return None
+    imagen = (archivo.parent / unquote(image_path)).resolve()
+    if imagen.is_relative_to(images_dir) and imagen.is_file():
+        return imagen.relative_to(images_dir).as_posix()
+    return None
+
+
+def leer_fragmentos(archivo: Path, carpeta: Path, images_dir: Path | None = DEFAULT_IMAGES_DIR):
+    """Lee los fragmentos de texto de un Markdown y asocia sus imágenes existentes."""
     manual = archivo.relative_to(carpeta)
+    marca = manual.parts[0] if len(manual.parts) > 1 else "sin-marca"
     modelo = image_folder(manual, Path()).name
+    anio_match = _RE_ANIO.match(archivo.stem)
+    anio = int(anio_match[1]) if anio_match else None
+    images_root = images_dir.resolve() if images_dir is not None else None
+
+    fragmentos: list[tuple[str, dict]] = []
+    imagenes_por_pagina: dict[int, list[str]] = {}
     for bloque in archivo.read_text(encoding="utf-8").split("\n\n---\n\n"):
         inicio = re.search(r"^<!-- (\{.*\}) -->\n\n", bloque, re.MULTILINE)
         if not inicio:
             continue
         datos = json.loads(inicio[1])
-        texto = " ".join(bloque[inicio.end():].split())
-        if not texto or "page" not in datos or "image_id" in datos:
+        if "page" not in datos:
             continue
         pagina = datos["page"]
-        yield datos["id"], {
-            "make": manual.parts[0],
+        if "image_id" in datos:
+            ruta_imagen = _resolver_imagen(archivo, datos.get("image_path", ""), images_root)
+            if ruta_imagen:
+                lista = imagenes_por_pagina.setdefault(pagina, [])
+                if ruta_imagen not in lista:
+                    lista.append(ruta_imagen)
+            continue
+        texto = " ".join(bloque[inicio.end():].split())
+        if not texto:
+            continue
+        fragmentos.append((datos["id"], {
+            "make": marca,
             "model": modelo,
-            "year": int(archivo.stem[:4]),
+            "year": anio,
             "manual": manual.as_posix(),
             "page": pagina,
-            "document_page": f"{manual}:{pagina}",
+            "document_page": f"{manual.as_posix()}:{pagina}",
             "text": texto,
-        }
+        }))
+
+    for identificador, datos in fragmentos:
+        yield identificador, {**datos, "images": imagenes_por_pagina.get(datos["page"], [])}
 
 
 def limpiar_fragmentos(fragmentos: list[tuple[str, dict]], min_chars: int = 20) -> list[tuple[str, dict]]:
@@ -57,54 +95,220 @@ def limpiar_fragmentos(fragmentos: list[tuple[str, dict]], min_chars: int = 20) 
     return limpios
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Indexa los manuales Markdown con MiniLM.")
-    parser.add_argument("--markdown-dir", type=Path, default=DEFAULT_MARKDOWN_DIR)
-    parser.add_argument("--url", default="http://127.0.0.1:9201")
-    parser.add_argument("--index", default="enginex-manuales")
-    args = parser.parse_args()
-
-    archivos = sorted(args.markdown_dir.glob("*/*.md"))
-    if not archivos:
-        parser.error("No encontré manuales Markdown. Ejecuta primero el chunking.")
-
-    indice = f"{args.url.rstrip('/')}/{quote(args.index, safe='')}"
-    campos = {campo: {"type": "keyword"} for campo in ("make", "model", "manual", "document_page")}
+def _campos_indice(dims: int = 768) -> dict:
+    campos = {campo: {"type": "keyword"} for campo in ("make", "model", "manual", "document_page", "images")}
     campos.update({
         "year": {"type": "integer"},
         "page": {"type": "integer"},
         "text": {"type": "text"},
-        "embedding": {"type": "dense_vector", "dims": 384, "index": False},
+        "embedding": {"type": "dense_vector", "dims": dims, "index": False},
     })
+    return campos
+
+
+def _asegurar_indice(indice: str, force: bool, dims: int = 768) -> None:
+    """Prepara el índice de Elasticsearch; con force=True lo elimina y recrea vacío."""
+    campos = _campos_indice(dims=dims)
+    if force:
+        try:
+            peticion(indice, "DELETE")
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+        peticion(indice, "PUT", {"mappings": {"properties": campos}})
+        return
+
     try:
-        peticion(indice, "GET")
+        info = peticion(indice, "GET") or {}
+        dims_actual = (
+            next(iter(info.values()), {})
+            .get("mappings", {})
+            .get("properties", {})
+            .get("embedding", {})
+            .get("dims")
+        )
+        if dims_actual is not None and dims_actual != dims:
+            raise RuntimeError(
+                f"El índice tiene embeddings de {dims_actual} dimensiones y el modelo actual usa {dims}. "
+                "Ejecuta de nuevo con --force para reconstruir el índice."
+            )
+        peticion(f"{indice}/_mapping", "PUT", {"properties": {"images": {"type": "keyword"}}})
     except HTTPError as error:
         if error.code != 404:
             raise
         peticion(indice, "PUT", {"mappings": {"properties": campos}})
 
-    embedder = LocalEmbedder()
-    for archivo in archivos:
-        if not re.match(r"^\d{4}[-_]", archivo.stem):
+
+def _filtrar_pendientes(indice: str, lote: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+    """Devuelve solo los fragmentos cuyo _id no existe todavía en Elasticsearch."""
+    if not lote:
+        return []
+    respuesta = peticion(
+        f"{indice}/_mget?_source=false",
+        "POST",
+        {"ids": [clave for clave, _ in lote]},
+    )
+    existentes = {doc["_id"] for doc in respuesta.get("docs", []) if doc.get("found")}
+    return [(clave, datos) for clave, datos in lote if clave not in existentes]
+
+
+@task(name="indexar-manual", cache_policy=NO_CACHE, task_run_name="{nombre_archivo}")
+def indexar_archivo(
+    archivo: Path,
+    md_root: Path,
+    img_root: Path,
+    indice: str,
+    force: bool,
+    nombre_archivo: str,
+    embed_lock: Lock,
+) -> tuple[int, int]:
+    """Indexa un único archivo Markdown en Elasticsearch."""
+    logger = get_run_logger()
+    fragmentos = limpiar_fragmentos(list(leer_fragmentos(archivo, md_root, img_root)))
+    con_clave = [(sha256(identificador.encode()).hexdigest(), datos) for identificador, datos in fragmentos]
+    indexados = 0
+    omitidos = 0
+
+    for inicio in range(0, len(con_clave), 200):
+        lote = con_clave[inicio:inicio + 200]
+        pendientes = lote if force else _filtrar_pendientes(indice, lote)
+        omitidos += len(lote) - len(pendientes)
+        if not pendientes:
             continue
-        fragmentos = limpiar_fragmentos(list(leer_fragmentos(archivo, args.markdown_dir)))
-        for inicio in range(0, len(fragmentos), 200):
-            lote = fragmentos[inicio:inicio + 200]
-            vectores = embedder.embed_texts([datos["text"] for _, datos in lote])
-            lineas = []
-            for (identificador, datos), vector in zip(lote, vectores, strict=True):
-                clave = sha256(identificador.encode()).hexdigest()
-                lineas.extend((
-                    json.dumps({"index": {"_id": clave}}),
-                    json.dumps({**datos, "embedding": vector}),
-                ))
-            resultado = peticion(f"{indice}/_bulk", "POST", "\n".join(lineas) + "\n")
-            if resultado["errors"]:
-                raise RuntimeError(next(
-                    item["index"]["error"] for item in resultado["items"] if "error" in item["index"]
-                ))
-        print(f"{archivo.name}: {len(fragmentos)} fragmentos", flush=True)
-    peticion(f"{indice}/_refresh", "POST")
+
+        with embed_lock:
+            embedder = obtener_embedder()
+            vectores = embedder.embed_texts(
+                [datos["text"] for _, datos in pendientes],
+                show_progress_bar=False,
+            )
+
+        lineas = []
+        for (clave, datos), vector in zip(pendientes, vectores, strict=True):
+            lineas.extend((
+                json.dumps({"index": {"_id": clave}}),
+                json.dumps({**datos, "embedding": vector}),
+            ))
+        resultado = peticion(f"{indice}/_bulk", "POST", "\n".join(lineas) + "\n")
+        if resultado["errors"]:
+            raise RuntimeError(next(
+                item["index"]["error"] for item in resultado["items"] if "error" in item["index"]
+            ))
+        indexados += len(pendientes)
+
+    logger.info("%s: %d nuevos, %d omitidos (%d totales)", nombre_archivo, indexados, omitidos, len(con_clave))
+    return indexados, omitidos
+
+
+@flow(name="indexar manuales", task_runner=ThreadPoolTaskRunner(max_workers=64))
+def indexar_manuales(
+    markdown_dir: str = str(DEFAULT_MARKDOWN_DIR),
+    images_dir: str = str(DEFAULT_IMAGES_DIR),
+    url: str | None = None,
+    index: str = "enginex-manuales",
+    force: bool = False,
+    max_workers: int = 4,
+) -> dict[str, int]:
+    """Flujo Prefect para indexar manuales Markdown en Elasticsearch (una task por .md)."""
+    logger = get_run_logger()
+    md_root = Path(markdown_dir).resolve()
+    img_root = Path(images_dir).resolve()
+    archivos = sorted(p for p in md_root.rglob("*.md") if p.is_file())
+    if not archivos:
+        raise FileNotFoundError(f"No encontré manuales Markdown en {md_root}. Ejecuta primero el chunking.")
+
+    es_url = (url or url_elasticsearch()).rstrip("/")
+    indice = f"{es_url}/{quote(index, safe='')}"
+    _asegurar_indice(indice, force=force)
+    if force:
+        logger.info("Modo force activado: índice '%s' vaciado y recreado.", index)
+
+    workers = max(1, max_workers)
+    logger.info("Indexando %d archivos con %d worker(s).", len(archivos), workers)
+    embed_lock = Lock()
+    indexados = 0
+    omitidos = 0
+    try:
+        if workers == 1:
+            for archivo in archivos:
+                nuevos, saltados = indexar_archivo(
+                    archivo=archivo,
+                    md_root=md_root,
+                    img_root=img_root,
+                    indice=indice,
+                    force=force,
+                    nombre_archivo=archivo.relative_to(md_root).as_posix(),
+                    embed_lock=embed_lock,
+                )
+                indexados += nuevos
+                omitidos += saltados
+        else:
+            en_curso = set()
+            for archivo in archivos:
+                while len(en_curso) >= workers:
+                    terminado = next(as_completed(list(en_curso)))
+                    en_curso.remove(terminado)
+                    nuevos, saltados = terminado.result()
+                    indexados += nuevos
+                    omitidos += saltados
+                en_curso.add(
+                    indexar_archivo.submit(
+                        archivo=archivo,
+                        md_root=md_root,
+                        img_root=img_root,
+                        indice=indice,
+                        force=force,
+                        nombre_archivo=archivo.relative_to(md_root).as_posix(),
+                        embed_lock=embed_lock,
+                    )
+                )
+            for terminado in as_completed(list(en_curso)):
+                nuevos, saltados = terminado.result()
+                indexados += nuevos
+                omitidos += saltados
+
+        if indexados:
+            peticion(f"{indice}/_refresh", "POST")
+    finally:
+        liberar_embedder()
+
+    logger.info("Indexación completada: %d nuevos, %d ya existentes omitidos.", indexados, omitidos)
+    return {"archivos": len(archivos), "indexados": indexados, "omitidos": omitidos}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Indexa los manuales Markdown e imágenes en Elasticsearch.")
+    parser.add_argument("--markdown-dir", type=Path, default=DEFAULT_MARKDOWN_DIR)
+    parser.add_argument("--images-dir", type=Path, default=DEFAULT_IMAGES_DIR)
+    parser.add_argument("--url", default=url_elasticsearch())
+    parser.add_argument("--index", default="enginex-manuales")
+    parser.add_argument("--force", action="store_true", help="Elimina todos los documentos de Elasticsearch antes de indexar.")
+    parser.add_argument("--workers", type=int, default=4, help="Número de workers concurrentes (default: 4).")
+    parser.add_argument("--serve", action="store_true", help="Registra y deja el flujo escuchando en Prefect.")
+    args = parser.parse_args()
+
+    if args.serve:
+        indexar_manuales.serve(
+            name="indexar-manuales",
+            parameters={
+                "markdown_dir": str(args.markdown_dir),
+                "images_dir": str(args.images_dir),
+                "url": args.url,
+                "index": args.index,
+                "force": args.force,
+                "max_workers": args.workers,
+            },
+            limit=1,
+        )
+    else:
+        indexar_manuales(
+            markdown_dir=str(args.markdown_dir),
+            images_dir=str(args.images_dir),
+            url=args.url,
+            index=args.index,
+            force=args.force,
+            max_workers=args.workers,
+        )
 
 
 if __name__ == "__main__":

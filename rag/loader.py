@@ -1,11 +1,17 @@
+from functools import lru_cache
 import hashlib
 import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from threading import Lock
 
 import polars as pl
+from docling.datamodel.base_models import InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.document_converter import DocumentConverter, PdfFormatOption
 from PIL import Image
-from pypdf import PdfReader
+
+_CONVERTER_LOCK = Lock()
 
 def image_folder(document: Path, root: Path) -> Path:
     """Obtiene la marca y el modelo de la ruta relativa a docs/."""
@@ -43,30 +49,56 @@ def save_image(original: Image.Image, folder: Path) -> tuple[Path, str]:
 
 
 def clean_pdf_text(text: str) -> str:
-    """Normaliza saltos de línea y elimina caracteres de control en texto de PDF."""
+    """Normaliza saltos de línea, elimina puntos suspensivos y caracteres de control en texto de PDF."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\u00ad", "")
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+    text = re.sub(r"(?:\s*\.){3,}|…+", " ", text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
 
+@lru_cache(maxsize=2)
+def _build_converter(with_images: bool) -> DocumentConverter:
+    options = PdfPipelineOptions(
+        do_ocr=False,
+        generate_picture_images=with_images,
+    )
+    return DocumentConverter(
+        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
+    )
+
+
+def _get_converter(with_images: bool) -> DocumentConverter:
+    with _CONVERTER_LOCK:
+        return _build_converter(with_images)
+
+
 def pdf_sections(path: Path, image_dir: Path | None):
-    with path.open("rb") as stream:
-        for number, page in enumerate(PdfReader(stream).pages, start=1):
-            text = clean_pdf_text(page.extract_text() or "")
-            if text:
-                yield text, {"page": number}
-            if image_dir is None:
+    converter = _get_converter(image_dir is not None)
+    doc = converter.convert(path).document
+
+    pictures_by_page: dict[int, list] = {}
+    if image_dir is not None:
+        for pic in doc.pictures:
+            for prov in pic.prov:
+                pictures_by_page.setdefault(prov.page_no, []).append(pic)
+
+    for number in sorted(doc.pages):
+        text = clean_pdf_text(doc.export_to_markdown(page_no=number, image_placeholder=""))
+        if text:
+            yield text, {"page": number}
+        if image_dir is None:
+            continue
+        seen = set()
+        for pic in pictures_by_page.get(number, ()):
+            image = pic.get_image(doc)
+            if image is None:
                 continue
-            seen = set()
-            for embedded in page.images:
-                if embedded.image is None:
-                    continue
-                asset, image_id = save_image(embedded.image, image_dir)
-                if asset not in seen:
-                    seen.add(asset)
-                    yield asset, {"page": number, "image_id": image_id}
+            asset, image_id = save_image(image, image_dir)
+            if asset not in seen:
+                seen.add(asset)
+                yield asset, {"page": number, "image_id": image_id}
 
 
 def csv_sections(path: Path):

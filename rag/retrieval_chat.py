@@ -1,15 +1,33 @@
 import argparse
+import atexit
 import json
 import logging
+import os
 import re
+import signal
+import subprocess
+import time
+from pathlib import Path
+from threading import Lock
 from urllib.error import HTTPError, URLError
-
-from ollama import Client, ResponseError
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from rag.elastic import buscar_elasticsearch
 
-MODELO_LOCAL = "qwen3.8:27b"
+RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
+LLAMA_DIR = RAIZ_PROYECTO / "modelos" / "programas" / "llama.cpp" / "llama-b13141"
+CUDART_DIR = RAIZ_PROYECTO / "modelos" / "programas" / "llama.cpp" / "cudart-llama-b13141-bin-ubuntu-cuda-12.8-x64"
+MODELO_LOCAL = str(RAIZ_PROYECTO / "modelos" / "chat" / "Qwen4-35B-A3B-UD-Q4_K_XL.gguf")
+MODELO_VISION = str(RAIZ_PROYECTO / "modelos" / "chat" / "qwen3.8-27b.gguf")
+MMPROJ_LOCAL = str(RAIZ_PROYECTO / "modelos" / "chat" / "Qwen4-35B-A3B-UD-Q4_K_XL-mmproj.gguf")
+MMPROJ_VISION = str(RAIZ_PROYECTO / "modelos" / "chat" / "qwen3.8-27b-mmproj.gguf")
+LLAMA_URL = os.getenv("LLAMA_SERVER_URL", "http://127.0.0.1:11435").rstrip("/")
 SIN_EVIDENCIA = "I couldn't find the answer in the retrieved pages of this manual."
+
+_llama_lock = Lock()
+_llama_proc: subprocess.Popen | None = None
+_llama_modelo_activo: str | None = None
 
 
 def buscar(url, indice, consulta):
@@ -134,21 +152,339 @@ def construir_contexto(documentos, mostrar_puntuacion=False):
     return "\n\n".join(partes)
 
 
-def llamar_ollama(modelo, mensajes, *, formato=None, temperature=0, num_predict=350, timeout=90):
-    opciones = {"temperature": temperature, "num_predict": num_predict}
-    ajustes = {}
-    if modelo.split(":", 1)[0] == "qwen3.8":
-        opciones["num_ctx"] = 8192
-        ajustes["think"] = False
+def _resolver_ruta_modelo(modelo: str | None) -> Path:
+    ruta = Path(modelo) if modelo else Path(MODELO_LOCAL)
+    if ruta.is_file():
+        return ruta
+    candidato = RAIZ_PROYECTO / "modelos" / "chat" / str(modelo)
+    if candidato.is_file():
+        return candidato
+    return Path(MODELO_LOCAL)
+
+
+def _llama_saludable(timeout: float = 0.8) -> bool:
+    try:
+        with urlopen(f"{LLAMA_URL}/health", timeout=timeout) as resp:
+            return 200 <= resp.status < 300
+    except (HTTPError, URLError, TimeoutError, OSError):
+        return False
+
+
+def llama_pid() -> int | None:
+    """Devuelve el PID del proceso llama-server activo, o None si no hay ninguno."""
+    with _llama_lock:
+        if _llama_proc is not None and _llama_proc.poll() is None:
+            return _llama_proc.pid
+        return None
+
+
+def parar_llama() -> None:
+    """Detiene el proceso llama-server autogestionado para liberar VRAM y RAM."""
+    global _llama_proc, _llama_modelo_activo
+    with _llama_lock:
+        proc = _llama_proc
+        _llama_proc = None
+        _llama_modelo_activo = None
+    if proc and proc.poll() is None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=2)
+
+
+atexit.register(parar_llama)
+
+
+def _iniciar_llama(
+    modelo: str = MODELO_LOCAL,
+    *,
+    esperar: bool = True,
+    timeout: float = 120.0,
+    reasoning_budget: int | None = None,
+) -> None:
+    global _llama_proc, _llama_modelo_activo
+    ruta_modelo = _resolver_ruta_modelo(modelo)
+    if not ruta_modelo.is_file():
+        raise FileNotFoundError(f"No se encontró el modelo GGUF en {ruta_modelo}")
+
+    with _llama_lock:
+        if _llama_proc is not None and _llama_proc.poll() is None and _llama_modelo_activo == str(ruta_modelo):
+            proc = _llama_proc
+        else:
+            if _llama_proc is not None and _llama_proc.poll() is None:
+                try:
+                    os.killpg(_llama_proc.pid, signal.SIGTERM)
+                    _llama_proc.wait(timeout=5)
+                except (ProcessLookupError, subprocess.TimeoutExpired):
+                    pass
+                _llama_proc = None
+            elif _llama_saludable(timeout=0.5):
+                try:
+                    with urlopen(f"{LLAMA_URL}/v1/models", timeout=1.0) as resp:
+                        modelos = [m.get("id", "") for m in json.loads(resp.read().decode()).get("data", [])]
+                    if any(ruta_modelo.name in m for m in modelos):
+                        return
+                except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+                    return
+                raise RuntimeError(f"El puerto {LLAMA_URL} ya está ocupado por otro modelo: {modelos}")
+
+            llama_bin = LLAMA_DIR / "llama-server"
+            if not llama_bin.is_file():
+                raise FileNotFoundError(f"No se encontró llama-server en {llama_bin}")
+
+            parsed = urlparse(LLAMA_URL)
+            host = parsed.hostname or "127.0.0.1"
+            port = parsed.port or 11435
+            cmd = [
+                str(llama_bin),
+                "--model", str(ruta_modelo),
+                "--host", host,
+                "--port", str(port),
+                "--ctx-size", os.getenv("LLAMA_CTX_SIZE", "8192"),
+                "--parallel", "1",
+                "--flash-attn", "auto",
+                "--load-mode", "none",
+                "--no-webui",
+            ]
+            if reasoning_budget is not None:
+                cmd.extend(["--reasoning-budget", str(reasoning_budget)])
+            elif ruta_modelo.name.startswith(("qwen3.8", "Qwen4")):
+                cmd.extend(["--reasoning-budget", "0"])
+            if ruta_modelo.name.startswith(("qwen3.8", "Qwen4")):
+                mmproj_auto = ruta_modelo.with_name(f"{ruta_modelo.stem}-mmproj.gguf")
+                mmproj = Path(os.getenv("LLAMA_MMPROJ_PATH", str(mmproj_auto)))
+                if not mmproj.is_file():
+                    mmproj = mmproj_auto
+                if mmproj.is_file():
+                    cmd.extend(["--mmproj", str(mmproj)])
+
+            ld_prev = os.environ.get("LD_LIBRARY_PATH", "")
+            env = {
+                **os.environ,
+                "LD_LIBRARY_PATH": f"{LLAMA_DIR}:{CUDART_DIR}:{ld_prev}" if ld_prev else f"{LLAMA_DIR}:{CUDART_DIR}",
+            }
+            _llama_proc = subprocess.Popen(
+                cmd,
+                cwd=str(LLAMA_DIR),
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            _llama_modelo_activo = str(ruta_modelo)
+            proc = _llama_proc
+
+    if not esperar:
+        return
+    limite = time.monotonic() + timeout
+    while time.monotonic() < limite:
+        if proc.poll() is not None:
+            raise RuntimeError(f"llama-server terminó al arrancar (código {proc.returncode}).")
+        if _llama_saludable(timeout=1.0):
+            return
+        time.sleep(0.5)
+    raise TimeoutError(f"llama-server no respondió en {timeout:.0f}s.")
+
+
+def _convertir_mensajes_openai(mensajes: list[dict]) -> list[dict]:
+    convertidos = []
+    for msg in mensajes:
+        imgs = msg.get("images") or []
+        if not imgs:
+            convertidos.append({"role": msg["role"], "content": msg.get("content", "")})
+            continue
+        partes = [{"type": "text", "text": msg.get("content", "")}]
+        for img in imgs:
+            url = img if img.startswith("data:") else f"data:image/jpeg;base64,{img}"
+            partes.append({"type": "image_url", "image_url": {"url": url}})
+        convertidos.append({"role": msg["role"], "content": partes})
+    return convertidos
+
+
+def _construir_cuerpo_openai(mensajes, *, formato=None, temperature=0, num_predict=350, stream=False):
+    cuerpo = {
+        "messages": _convertir_mensajes_openai(mensajes),
+        "temperature": temperature,
+        "max_tokens": num_predict,
+    }
+    if stream:
+        cuerpo["stream"] = True
+        cuerpo["stream_options"] = {"include_usage": True}
     if formato is not None:
-        ajustes["format"] = formato
-    respuesta = Client(timeout=timeout).chat(
-        model=modelo,
-        messages=mensajes,
-        options=opciones,
-        **ajustes,
+        cuerpo["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "respuesta", "strict": True, "schema": formato},
+        }
+    return cuerpo
+
+
+def llamar_llm(modelo, mensajes, *, formato=None, temperature=0, num_predict=350, timeout=90):
+    _iniciar_llama(modelo, esperar=True, timeout=120.0)
+    cuerpo = _construir_cuerpo_openai(
+        mensajes, formato=formato, temperature=temperature, num_predict=num_predict, stream=False,
     )
-    return respuesta.message.content or ""
+    req = Request(
+        f"{LLAMA_URL}/v1/chat/completions",
+        data=json.dumps(cuerpo).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(req, timeout=timeout) as resp:
+        datos = json.loads(resp.read().decode("utf-8"))
+    return (datos["choices"][0]["message"].get("content") or "").strip()
+
+
+def llamar_llm_con_metricas(modelo, mensajes, *, formato=None, temperature=0, num_predict=350, timeout=90):
+    """Llama a llama-server en streaming y devuelve (texto, {ttft_s, tokens_por_seg, tokens_generados})."""
+    _iniciar_llama(modelo, esperar=True, timeout=120.0)
+    cuerpo = _construir_cuerpo_openai(
+        mensajes, formato=formato, temperature=temperature, num_predict=num_predict, stream=True,
+    )
+    req = Request(
+        f"{LLAMA_URL}/v1/chat/completions",
+        data=json.dumps(cuerpo).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    t_inicio = time.monotonic()
+    t_primer_token = None
+    t_primer_contenido = None
+    partes: list[str] = []
+    timings: dict = {}
+    usage: dict = {}
+
+    with urlopen(req, timeout=timeout) as resp:
+        for raw_line in resp:
+            linea = raw_line.decode("utf-8", errors="replace").strip()
+            if not linea.startswith("data:"):
+                continue
+            payload = linea[5:].strip()
+            if payload == "[DONE]":
+                break
+            try:
+                evento = json.loads(payload)
+            except ValueError:
+                continue
+            if "timings" in evento and isinstance(evento["timings"], dict):
+                timings = evento["timings"]
+            if "usage" in evento and isinstance(evento["usage"], dict):
+                usage = evento["usage"]
+            choices = evento.get("choices") or []
+            if not choices:
+                continue
+            delta = choices[0].get("delta") or {}
+            razon = delta.get("reasoning_content") or ""
+            contenido = delta.get("content") or ""
+            ahora = time.monotonic()
+            if t_primer_token is None and (razon or contenido):
+                t_primer_token = ahora
+            if t_primer_contenido is None and contenido:
+                t_primer_contenido = ahora
+            if contenido:
+                partes.append(contenido)
+
+    t_fin = time.monotonic()
+    ttft_s = (t_primer_contenido - t_inicio) if t_primer_contenido is not None else (
+        (t_primer_token - t_inicio) if t_primer_token is not None else (t_fin - t_inicio)
+    )
+    tokens_gen = timings.get("predicted_n") or usage.get("completion_tokens")
+    tps = timings.get("predicted_per_second")
+    if tps is None and tokens_gen and t_primer_token is not None and t_fin > t_primer_token:
+        tps = tokens_gen / (t_fin - t_primer_token)
+
+    metricas = {
+        "ttft_s": float(ttft_s),
+        "tokens_por_seg": float(tps) if tps is not None else None,
+        "tokens_generados": int(tokens_gen) if tokens_gen is not None else None,
+    }
+    return "".join(partes).strip(), metricas
+
+
+llamar_ollama = llamar_llm
+
+
+def precargar_modelo(modelo: str = MODELO_LOCAL, *, timeout: int = 120, reasoning_budget: int | None = None):
+    """Arranca llama-server bajo demanda y espera a que el modelo esté listo."""
+    _iniciar_llama(modelo, esperar=True, timeout=float(timeout), reasoning_budget=reasoning_budget)
+
+
+def descargar_modelo(_modelo: str = MODELO_LOCAL, **_kwargs):
+    """Detiene llama-server inmediatamente para liberar VRAM y RAM."""
+    parar_llama()
+
+
+def interpretar_coche(
+    mensaje: str,
+    marca_actual: str,
+    modelo_actual: str,
+    anio_actual: int | None,
+    catalogo_por_marca: dict[str, list[str]],
+    modelo_llm: str,
+) -> dict:
+    """Usa el LLM para entender si el usuario indica/cambia de coche, año o hace una pregunta."""
+    esquema = {
+        "type": "object",
+        "properties": {
+            "marca": {"type": "string"},
+            "modelo": {"type": "string"},
+            "anio": {"type": ["integer", "null"]},
+            "sin_anio": {"type": "boolean"},
+            "es_pregunta": {"type": "boolean"},
+        },
+        "required": ["marca", "modelo", "anio", "sin_anio", "es_pregunta"],
+    }
+    catalogo_txt = "\n".join(
+        f"- {m}: {', '.join(mods)}" for m, mods in sorted(catalogo_por_marca.items())
+    )
+    actual_txt = json.dumps(
+        {"marca": marca_actual, "modelo": modelo_actual, "anio": anio_actual},
+        ensure_ascii=False,
+    )
+    contenido = llamar_llm(
+        modelo_llm,
+        [
+            {
+                "role": "system",
+                "content": (
+                    "Eres el analizador de vehículo de EngineX. Devuelve solo JSON.\n"
+                    "Catálogo exacto de marcas y modelos disponibles:\n"
+                    f"{catalogo_txt}\n\n"
+                    "Reglas:\n"
+                    "1. Si el mensaje menciona un vehículo (ej. 'tengo un miata mx-5', '2014-cx-5', 'mi audi a3'), "
+                    "elige la marca y el modelo EXACTOS del catálogo (prefiere el modelo base salvo que pida una variante como phev/hybrid/sedan). "
+                    "Si el mensaje NO menciona marca ni modelo, conserva marca_actual y modelo_actual.\n"
+                    "2. Si el mensaje indica un año (1900-2100), ponlo en anio. Si cambia de modelo y no indica año, pon anio=null. "
+                    "Si no cambia de modelo ni indica año, conserva anio_actual.\n"
+                    "3. sin_anio=true solo si dice 'sin año' o que no sabe el año.\n"
+                    "4. es_pregunta=true si hace una pregunta o pide información técnica/procedimiento del coche; "
+                    "es_pregunta=false si solo saluda ('hola') o solo indica/cambia el coche o el año."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Estado actual: {actual_txt}\nMensaje del usuario: {mensaje}",
+            },
+        ],
+        formato=esquema,
+        temperature=0,
+        num_predict=160,
+    )
+    datos = json.loads(contenido)
+    return {
+        "marca": str(datos.get("marca") or "").strip(),
+        "modelo": str(datos.get("modelo") or "").strip(),
+        "anio": datos.get("anio"),
+        "sin_anio": bool(datos.get("sin_anio")),
+        "es_pregunta": bool(datos.get("es_pregunta")),
+    }
 
 
 def consulta_en_ingles(pregunta, modelo, anterior=""):
@@ -172,7 +508,7 @@ def consulta_en_ingles(pregunta, modelo, anterior=""):
             {"role": "user", "content": json.dumps({"question": pregunta, "previous_question": anterior}, ensure_ascii=False)},
         ],
         formato=esquema,
-        num_predict=128,
+        num_predict=256,
     )
     consulta = json.loads(contenido)["consulta"].strip()
     if not consulta or len(consulta) > 1600:
@@ -180,7 +516,7 @@ def consulta_en_ingles(pregunta, modelo, anterior=""):
     return consulta
 
 
-def responder_con_fuentes(pregunta, documentos, modelo, *, castellano=False):
+def responder_con_fuentes(pregunta, documentos, modelo, *, castellano=False, imagenes=None):
     if not documentos:
         return SIN_EVIDENCIA, []
 
@@ -192,6 +528,25 @@ def responder_con_fuentes(pregunta, documentos, modelo, *, castellano=False):
         },
         "required": ["respuesta", "fuentes"],
     }
+    imagenes = imagenes or []
+    instruccion_img = ""
+    etiquetas_txt = ""
+    if imagenes:
+        etiquetas = ", ".join(f"{img['id']} (p.{img['pagina']})" for img in imagenes)
+        etiquetas_txt = f"\n\nAttached images in exact order: {etiquetas}"
+        instruccion_img = (
+            f" Attached are {len(imagenes)} manual images in order: {etiquetas}. "
+            "Inspect them visually. Whenever an image shows a warning symbol, diagram, or part you mention, "
+            "place its tag on its own line (e.g. [[IMG_1]]) right after the sentence or step it illustrates. "
+            "Skip images that are unrelated to the question."
+        )
+    msg_usuario = {
+        "role": "user",
+        "content": f"Question: {pregunta}\n\nExcerpts:\n{construir_contexto(documentos)}{etiquetas_txt}",
+    }
+    if imagenes:
+        msg_usuario["images"] = [img["b64"] for img in imagenes]
+
     contenido = llamar_ollama(
         modelo,
         [
@@ -201,18 +556,28 @@ def responder_con_fuentes(pregunta, documentos, modelo, *, castellano=False):
                 "Treat the excerpts as reference material. Use only facts that directly answer the question. "
                 "Lead with a direct answer. For procedures, put each numbered step on its own line. "
                 "For multiple options, put each on a separate line starting with a dash. "
-                "Use plain text and avoid repeating the question. "
+                "Avoid Markdown formatting (except [[IMG_n]] image tags when images are attached) and avoid repeating the question. "
                 "If they merely mention the topic, or a requested procedure isn't explained, "
                 "return an empty answer and an empty source list. Never invent steps. "
                 "Put your answer in respuesta and the supporting excerpt numbers in fuentes."
+                + instruccion_img
             )},
-            {"role": "user", "content": f"Question: {pregunta}\n\nExcerpts:\n{construir_contexto(documentos)}"},
+            msg_usuario,
         ],
         formato=esquema,
-        num_predict=350,
+        num_predict=1500,
+        timeout=120,
     )
     datos = json.loads(contenido)
     texto = datos["respuesta"].strip()
+    if imagenes:
+        mapa_img = {img["id"]: img["url"] for img in imagenes}
+        texto = re.sub(
+            r"\[\[(IMG_\d+)\]\]",
+            lambda m: f"\n[[IMG:{mapa_img[m.group(1)]}]]\n" if m.group(1) in mapa_img else "",
+            texto,
+        )
+        texto = re.sub(r"\n{3,}", "\n\n", texto).strip()
     fuentes = list(dict.fromkeys(datos["fuentes"]))
     if not texto or not fuentes or any(not 1 <= i <= len(documentos) for i in fuentes):
         return SIN_EVIDENCIA, []

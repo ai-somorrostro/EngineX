@@ -14,6 +14,7 @@ PROCESOS = [
     ("limpieza_imagenes", ["-m", "rag.limpieza_imagenes", "--serve"]),
     ("chunking_manual", ["-m", "rag.run_chunking", "--serve"]),
     ("actualizar_web", ["-m", "rag.actualizar_web", "--serve"]),
+    ("indexar_manuales", ["-m", "rag.indexar_manuales", "--serve"]),
     ("scraper_mazda", ["-m", "rag.scrapers.scrapermazda", "--serve"]),
     ("kafka_to_postgres", ["-m", "rag.kafka_to_postgres"]),
     ("watch_docs", ["-m", "rag.watch_docs"]),

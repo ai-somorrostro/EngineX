@@ -1,15 +1,20 @@
+import base64
+import io
 import os
+import re
+import time
 from datetime import datetime, timezone
+from threading import Lock, Thread
 from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
-from ollama import ResponseError
+from PIL import Image
 from pydantic import BaseModel, Field, StringConstraints
 
-from embeddings.embedder import obtener_embedder
+from embeddings.embedder import liberar_embedder, obtener_embedder
 from rag.catalogo import consultar_catalogo
 from rag.conversaciones import router as conversaciones
 from rag.elastic import peticion, url_elasticsearch, url_indice
@@ -24,7 +29,12 @@ from rag.retrieval_chat import (
     MODELO_LOCAL,
     ampliar_contexto,
     consulta_en_ingles,
+    descargar_modelo,
+    interpretar_coche,
+    listar_coches,
+    llama_pid,
     manuales_del_modelo,
+    precargar_modelo,
     recuperar_documentos,
     responder_con_fuentes,
 )
@@ -113,12 +123,52 @@ def anios_chat(marca: Texto, modelo: Texto):
     return sorted(manuales, reverse=True)
 
 
+def _codificar_imagen_b64(ruta_rel: str) -> str:
+    archivo = raiz_imagenes() / ruta_rel
+    with Image.open(archivo) as foto:
+        if foto.mode in ("RGBA", "LA", "P"):
+            fondo = Image.new("RGB", foto.size, (255, 255, 255))
+            fondo.paste(foto.convert("RGBA"), mask=foto.convert("RGBA").split()[-1])
+            foto = fondo
+        elif foto.mode != "RGB":
+            foto = foto.convert("RGB")
+        foto.thumbnail((1024, 1024))
+        buf = io.BytesIO()
+        foto.save(buf, format="JPEG", quality=85)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _preparar_imagenes(documentos: list[dict], limite: int = 4) -> list[dict]:
+    markdown = raiz_manuales().parent / "markdown"
+    imagenes_dir = raiz_imagenes()
+    vistas: set[str] = set()
+    resultado: list[dict] = []
+    for doc in documentos:
+        for ruta in imagenes_de_pagina(doc["manual"], doc["page"], markdown, imagenes_dir):
+            if ruta in vistas:
+                continue
+            vistas.add(ruta)
+            try:
+                b64 = _codificar_imagen_b64(ruta)
+            except OSError:
+                continue
+            resultado.append({
+                "id": f"IMG_{len(resultado) + 1}",
+                "url": f"/imagenes/{quote(ruta)}",
+                "b64": b64,
+                "pagina": doc["page"],
+            })
+            if len(resultado) >= limite:
+                return resultado
+    return resultado
+
+
 def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Respuesta | ElegirAnio:
     marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
     modelo = "-".join(datos.modelo.lower().split()).removeprefix(f"{marca}-") or "-".join(datos.modelo.lower().split())
     url = url_elasticsearch()
     indice = os.getenv("ELASTIC_INDEX", "enginex-manuales")
-    modelo_local = os.getenv("OLLAMA_MODEL", MODELO_LOCAL)
+    modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
     consulta = datos.pregunta
 
     try:
@@ -138,7 +188,7 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
             if castellano:
                 try:
                     consulta = consulta_en_ingles(datos.pregunta, modelo_local, anterior)
-                except (ResponseError, OSError, TimeoutError, ValueError, KeyError) as error:
+                except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
                     raise HTTPException(503, "No se pudo preparar la búsqueda en inglés.") from error
             documentos = recuperar_documentos(
                 consulta, marca, modelo, anio, obtener_embedder(), url, indice,
@@ -147,20 +197,23 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
     except (URLError, TimeoutError) as error:
         raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
 
+    imagenes_disp = _preparar_imagenes(documentos) if documentos else []
     try:
         texto, fuentes = responder_con_fuentes(
-            consulta, documentos, modelo_local, castellano=castellano,
+            consulta, documentos, modelo_local, castellano=castellano, imagenes=imagenes_disp,
         )
-    except (ResponseError, OSError, TimeoutError, ValueError) as error:
+    except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
         raise HTTPException(503, "No se pudo consultar el modelo local.") from error
 
+    en_texto = set(re.findall(r"\[\[IMG:([^\]]+)\]\]", texto))
     for fuente in fuentes:
         fuente["url"] = enlace_manual(fuente["manual"], fuente["pagina"])
         fuente["imagenes"] = [
-            f"/imagenes/{quote(ruta)}"
+            url_img
             for ruta in imagenes_de_pagina(
                 fuente["manual"], fuente["pagina"], raiz_manuales().parent / "markdown", raiz_imagenes(),
             )
+            if (url_img := f"/imagenes/{quote(ruta)}") not in en_texto
         ]
 
     estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
@@ -180,8 +233,132 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
     )
 
 
+TIMEOUT_INACTIVIDAD_S = 120.0
+_ping_lock = Lock()
+_ultimo_ping = 0.0
+_cargando_modelo = False
+_vigilante_iniciado = False
+
+
+def _vigilar_inactividad():
+    global _ultimo_ping
+    while True:
+        time.sleep(10)
+        with _ping_lock:
+            ultimo = _ultimo_ping
+            cargando = _cargando_modelo
+        if not ultimo or cargando:
+            continue
+        if time.monotonic() - ultimo >= TIMEOUT_INACTIVIDAD_S:
+            if llama_pid() is not None:
+                liberar_embedder()
+                descargar_modelo()
+            with _ping_lock:
+                if _ultimo_ping == ultimo:
+                    _ultimo_ping = 0.0
+
+
+def _registrar_actividad():
+    global _ultimo_ping, _vigilante_iniciado
+    with _ping_lock:
+        _ultimo_ping = time.monotonic()
+        if not _vigilante_iniciado:
+            _vigilante_iniciado = True
+            Thread(target=_vigilar_inactividad, daemon=True).start()
+
+
+def _asegurar_modelo_cargado():
+    global _cargando_modelo
+    with _ping_lock:
+        if llama_pid() is not None or _cargando_modelo:
+            return
+        _cargando_modelo = True
+
+    def _cargar():
+        global _cargando_modelo
+        try:
+            obtener_embedder()
+            modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+            try:
+                precargar_modelo(modelo)
+            except (OSError, TimeoutError, RuntimeError):
+                pass
+        finally:
+            with _ping_lock:
+                _cargando_modelo = False
+
+    Thread(target=_cargar, daemon=True).start()
+
+
+@app.post("/chat/ping")
+def ping_chat():
+    _registrar_actividad()
+    _asegurar_modelo_cargado()
+    cargado = (llama_pid() is not None) and (not _cargando_modelo)
+    return {"ok": True, "cargado": cargado, "cargando": _cargando_modelo}
+
+
+@app.post("/chat/cargar")
+def cargar_modelos_chat():
+    _registrar_actividad()
+    _asegurar_modelo_cargado()
+    return {"ok": True}
+
+
+@app.post("/chat/descargar")
+def descargar_modelos_chat():
+    liberar_embedder()
+    descargar_modelo()
+    return {"ok": True}
+
+
+class InterpretarEntrada(BaseModel):
+    mensaje: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    marca: Annotated[str, StringConstraints(max_length=80)] = ""
+    modelo: Annotated[str, StringConstraints(max_length=80)] = ""
+    anio: int | None = Field(default=None, ge=1900, le=2100)
+
+
+class InterpretarSalida(BaseModel):
+    marca: str
+    modelo: str
+    anio: int | None = None
+    sin_anio: bool = False
+    es_pregunta: bool = False
+
+
+_catalogo_modelos_cache: dict[str, list[str]] | None = None
+
+
+def _catalogo_modelos() -> dict[str, list[str]]:
+    global _catalogo_modelos_cache
+    if _catalogo_modelos_cache is None:
+        por_marca: dict[str, set[str]] = {}
+        for c, _ in listar_coches(url_elasticsearch(), os.getenv("ELASTIC_INDEX", "enginex-manuales")):
+            por_marca.setdefault(c["make"], set()).add(c["model"])
+        _catalogo_modelos_cache = {m: sorted(mods) for m, mods in sorted(por_marca.items())}
+    return _catalogo_modelos_cache
+
+
+@app.post("/chat/interpretar", response_model=InterpretarSalida)
+def interpretar_chat(datos: InterpretarEntrada):
+    _registrar_actividad()
+    modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+    try:
+        cat = _catalogo_modelos()
+        res = interpretar_coche(
+            datos.mensaje, datos.marca, datos.modelo, datos.anio, cat, modelo_local,
+        )
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
+    except (OSError, ValueError, KeyError, IndexError) as error:
+        raise HTTPException(503, "No se pudo interpretar el vehículo con el modelo local.") from error
+    return InterpretarSalida(**res)
+
+
 @app.post("/chat/respuesta", response_model=Respuesta | ElegirAnio)
 def responder_chat(datos: PreguntaChat):
+    _registrar_actividad()
     return resolver_pregunta(datos, castellano=True, anterior=datos.anterior)
 
 
