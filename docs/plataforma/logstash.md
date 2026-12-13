@@ -6,14 +6,15 @@ veces.
 
 | Pipeline | Directorio | Entrada | Salida |
 | --- | --- | --- | --- |
-| `enginex-documents` | `pipeline/documents/` | Kafka `enginex.documents` + HTTP `:8080` | `enginex-documents` |
-| `enginex-scraping-logs` | `pipeline/scraping-logs/` | `data/logs/scraper/*.log` | `enginex-scraping-logs-YYYY.MM.dd` o `enginex-scraping-errores-YYYY.MM.dd` |
-| `enginex-catalogo` | `pipeline/catalogo/` | `data/csv/mazda-catalogo.csv` | `enginex-catalogo` |
+| `enginex-documentos` | `pipelines/enginex-documentos/` | Kafka `enginex.documents` + HTTP `:8080` | `enginex-documents` |
+| `enginex-scraping-logs` | `pipelines/enginex-scraping-logs/` | `data/logs/scraper/*.log` | `enginex-scraping-logs-YYYY.MM.dd` o `enginex-scraping-errores-YYYY.MM.dd` |
+| `enginex-carga-inicial` | `pipelines/enginex-carga-inicial/` | `data/csv/mazda-catalogo.csv` | `enginex-catalogo` |
 
-## `enginex-documents`
+## `enginex-documentos`
 
 - **Kafka**: topic `enginex.documents`, grupo `enginex-logstash`, JSON. El
-  productor está en `rag/kafka_producer.py`.
+  productor está en `rag/kafka_producer.py`. El topic se lee de
+  `KAFKA_TOPIC_DOCUMENTOS`.
 - **HTTP**: `POST http://127.0.0.1:8080` con cuerpo JSON. Es la vía de los
   chunks que no pasan por Kafka.
 - **Salida**: `enginex-documents`, `document_id = id`. La plantilla
@@ -34,31 +35,40 @@ curl -s "http://127.0.0.1:9200/enginex-documents/_doc/prueba-logstash?pretty"
 
 ## `enginex-scraping-logs`
 
-Lee el log real del scraper:
+Admite dos formatos. El acordado con Oier:
+
+```text
+2026-12-10T10:32:01+01:00 INFO scrapermazda anio=2025 filas=42 errores=0 duracion=12.3s mensaje="Año 2025 listo"
+```
+
+Y el que escribe hoy `data/logs/scraper/scrapermazda.log`:
 
 ```text
 2026-12-11T10:02:33,123Z INFO [mazda] 2025 mazda-cx-5: pdf=ok img=ok status=200 duration_ms=1532
 ```
 
-El `grok` extrae `nivel`, `scraper`, `anio`, `modelo`, `pdf`, `img`,
-`http_status`, `duration_ms` y el detalle opcional en `mensaje`. El `date`
-convierte el timestamp a `@timestamp` en UTC y se calcula `duracion_s`.
+El `grok` extrae `nivel`, `scraper`, `anio`, `filas`, `errores`,
+`duracion_s`, `modelo`, `pdf`, `img`, `http_status`, `duration_ms` y el
+`mensaje` opcional. La fecha se normaliza a `@timestamp`: las líneas con `Z` se
+interpretan en UTC y las que no traen zona, en `Europe/Madrid`.
 
-Las líneas que **no** cumplen el formato llevan la etiqueta
+Las líneas que **no** cumplen ninguno de los dos formatos llevan la etiqueta
 `_grokparsefailure_scraper` y se envían a `enginex-scraping-errores-*` con
-`mensaje` y `linea`, en lugar de perderse. La segunda variante del `grok`
-(`timestamp NIVEL mensaje`) admite líneas informativas sueltas.
+`mensaje` y `linea`, en lugar de perderse.
 
 Los logs se leen desde `data/logs/scraper`, montado en el contenedor como
 `/var/log/enginex/scraper`. El `sincedb` vive en el volumen `logstash_data`.
+Hay un fichero de muestra con líneas válidas, incompletas y malformadas en
+`config/elk/logstash/pruebas/scraper.log`.
 
-## `enginex-catalogo`
+## `enginex-carga-inicial`
 
 Carga inicial del catálogo desde `data/csv/mazda-catalogo.csv`:
 
-- El CSV se parsea con la librería estándar de Ruby porque la imagen oficial de
-  Logstash no trae el codec `csv`.
-- Se usan las 16 columnas exactas del fichero; la cabecera se descarta.
+- El `file` input usa `mode => "read"`, `file_completed_action => "log"` y
+  `sincedb_path` en el volumen.
+- El filtro `csv` usa las 16 columnas exactas del fichero y descarta la
+  cabecera comparando `make == "make"`.
 - Los campos numéricos se convierten a entero y los vacíos se eliminan, porque
   la plantilla `enginex-catalogo` es `dynamic:strict`.
 - `enginePowerBhp`, `seats`, `yearFrom` y `yearTo` son enteros.
@@ -78,19 +88,20 @@ docker compose logs -f logstash
 curl -s http://127.0.0.1:9600/_node/pipelines?pretty
 ```
 
-La API de monitorización debe listar `enginex-documents`,
-`enginex-scraping-logs` y `enginex-catalogo` como `running`.
+La API de monitorización debe listar `enginex-documentos`,
+`enginex-scraping-logs` y `enginex-carga-inicial` como `running`.
 
 ## Comprobación de sintaxis
 
 Con una CA de prueba y una clave ficticia:
 
 ```sh
-for pipeline in documents scraping-logs catalogo; do
+for pipeline in enginex-documentos enginex-scraping-logs enginex-carga-inicial; do
   docker run --rm \
     -e LOGSTASH_API_KEY=x:y \
     -e KAFKA_BOOTSTRAP_SERVERS=kafka:29092 \
-    -v "$PWD/config/elk/logstash/pipeline/$pipeline:/usr/share/logstash/pipeline:ro" \
+    -v "$PWD/config/elk/logstash/pipelines/$pipeline:/usr/share/logstash/pipeline:ro" \
+    -v "$PWD/data/csv:/usr/share/logstash/catalogo:ro" \
     -v "$PWD/certs:/usr/share/logstash/config/certs:ro" \
     docker.elastic.co/logstash/logstash:9.5.5 \
     bin/logstash --config.test_and_exit -f /usr/share/logstash/pipeline
