@@ -131,7 +131,7 @@ done
 # 3. API keys. Los descriptores de rol se copian de los ficheros de roles para
 #    que la clave tenga exactamente los mismos permisos.
 crear_api_key() {
-  local nombre="$1" fichero_rol="$2" variable="$3"
+  local nombre="$1" fichero_rol="$2" variable="$3" formato="${4:-raw}"
 
   # Borra claves anteriores con el mismo nombre para que el script sea idempotente.
   ids="$("${CURL[@]}" "$ES_URL/_security/api_key?name=$nombre" 2>/dev/null \
@@ -166,12 +166,15 @@ PY
   clave="$(printf '%s' "$respuesta" | python3 -c 'import sys,json
 datos=json.load(sys.stdin)
 print(datos["id"] + ":" + datos["api_key"])')"
+  if [[ "$formato" == "encoded" ]]; then
+    clave="$(printf '%s' "$clave" | base64 -w0)"
+  fi
   printf '%s=%s\n' "$variable" "$clave" >> "$SALIDA"
   echo "OK     API key $nombre"
 }
 
 crear_api_key "enginex-logstash" "$ROLES/logstash.json" "LOGSTASH_API_KEY"
-crear_api_key "enginex-asistente" "$ROLES/asistente.json" "ASISTENTE_API_KEY"
+crear_api_key "enginex-asistente" "$ROLES/asistente.json" "ELASTIC_API_KEY" encoded
 crear_api_key "enginex-indexador" "$ROLES/indexador.json" "INDEXADOR_API_KEY"
 crear_api_key "enginex-desarrolladores" "$ROLES/desarrolladores.json" "DEV_API_KEY"
 crear_api_key "enginex-metricbeat" "$ROLES/metricbeat.json" "METRICBEAT_API_KEY"

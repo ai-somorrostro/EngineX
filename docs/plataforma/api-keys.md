@@ -45,12 +45,16 @@ No se muestran por pantalla.
 
 ```sh
 LOGSTASH_API_KEY=<id>:<api_key>
-ASISTENTE_API_KEY=<id>:<api_key>
+ELASTIC_API_KEY=<id>:<api_key> codificada en base64
 INDEXADOR_API_KEY=<id>:<api_key>
 DEV_API_KEY=<id>:<api_key>
 METRICBEAT_API_KEY=<id>:<api_key>
 ENGINEX_DEV_PASSWORD=<contraseña de enginex_dev>
 ```
+
+`ELASTIC_API_KEY` se guarda ya codificada porque el código de Mikel la envía
+tal cual en `Authorization: ApiKey <encoded>`. Logstash y Metricbeat esperan
+`id:api_key` sin codificar.
 
 Copia las que necesites a `.env`. Las que no se usen pueden quedarse solo en
 `.env.api-keys`.
@@ -86,7 +90,7 @@ output.elasticsearch:
 
 ```sh
 export ELASTIC_URL=https://127.0.0.1:9200
-export ELASTIC_API_KEY="$(grep '^ASISTENTE_API_KEY=' .env.api-keys | cut -d= -f2-)"
+export ELASTIC_API_KEY="$(grep '^ELASTIC_API_KEY=' .env.api-keys | cut -d= -f2-)"
 export ELASTIC_CA_CERT=certs/ca.crt
 ```
 
@@ -116,6 +120,40 @@ Debe devolver el rol `enginex-desarrolladores` y no un error 401.
 
 El script invalida las claves antiguas con el mismo nombre antes de crear las
 nuevas. Las contraseñas de usuario también se regeneran en cada ejecución.
+
+## Revocación
+
+Para invalidar una clave concreta sin regenerar las demás, primero se busca su
+`id` y después se borra:
+
+```sh
+curl --cacert certs/ca.crt -u elastic \
+  "https://127.0.0.1:9200/_security/api_key?name=enginex-logstash&pretty"
+
+curl --cacert certs/ca.crt -u elastic -X DELETE \
+  "https://127.0.0.1:9200/_security/api_key" \
+  -H 'Content-Type: application/json' \
+  -d '{"ids":["<id>"]}'
+```
+
+El nombre de la clave es el del servicio (`enginex-logstash`, `enginex-asistente`,
+`enginex-indexador`, `enginex-desarrolladores`, `enginex-metricbeat`). Tras
+revocarla, el servicio afectado empieza a recibir `401`; hay que generar una
+nueva con `crear_api_keys.sh` y reiniciarlo.
+
+También se puede revocar un usuario completo:
+
+```sh
+curl --cacert certs/ca.crt -u elastic -X DELETE \
+  "https://127.0.0.1:9200/_security/user/enginex_dev"
+```
+
+## Prueba de privilegios
+
+`scripts/plataforma/probar_api_keys.sh` comprueba que cada clave solo puede lo
+que su rol permite (lectura, escritura y borrado esperados) y deja la salida en
+`docs/plataforma/evidencias/42/permisos.txt`. Necesita la seguridad activada y
+las claves generadas; si faltan, se detiene sin inventar resultados.
 
 ## Seguridad
 
