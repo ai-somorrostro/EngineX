@@ -1,0 +1,5 @@
+2026-12-10T10:32:01+01:00 INFO scrapermazda anio=2025 filas=42 errores=0 duracion=12.3s mensaje="Año 2025 listo"
+2026-12-11T10:02:33,123Z INFO [mazda] 2025 mazda-cx-5: pdf=ok img=ok status=200 duration_ms=1532
+2026-12-11T10:03:00,000Z WARN [mazda] 2025 mazda-cx-5: pdf=error img=skip status=404 duration_ms=250 detalle con espacios
+2026-12-10T10:32:01+01:00 INFO scrapermazda anio=2025 filas=42 duracion=12.3s mensaje="incompleta"
+linea rota sin formato

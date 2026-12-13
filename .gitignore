@@ -61,3 +61,6 @@ certs/
 
 # Claves generadas por scripts/plataforma/crear_api_keys.sh
 .env.api-keys
+
+# Log de muestra para probar el pipeline de scraping
+!config/elk/logstash/pruebas/*.log
