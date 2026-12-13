@@ -1,0 +1,28 @@
+{
+  "index_patterns": ["enginex-scraping-logs-*"],
+  "priority": 300,
+  "composed_of": ["enginex-settings-comunes"],
+  "template": {
+    "settings": {
+      "index.lifecycle.name": "enginex-scraping-logs-policy"
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "nivel": { "type": "keyword" },
+        "scraper": { "type": "keyword" },
+        "anio": { "type": "integer" },
+        "filas": { "type": "integer" },
+        "errores": { "type": "integer" },
+        "duracion_s": { "type": "float" },
+        "mensaje": { "type": "text" },
+        "fichero": { "type": "keyword", "index": false },
+        "tags": { "type": "keyword" }
+      }
+    }
+  },
+  "_meta": {
+    "descripcion": "Indice diario de ejecuciones del scraper. Formato de linea acordado con Oier: timestamp NIVEL scraper anio=... filas=... errores=... duracion=...s mensaje=\"...\"."
+  }
+}
