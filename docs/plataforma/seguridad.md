@@ -66,6 +66,26 @@ docker compose up -d
 Los datos de los volúmenes no se pierden. Los índices creados con seguridad
 activada siguen siendo legibles sin ella.
 
+## Roles y API keys
+
+Los roles de servicio están en `config/elk/elasticsearch/seguridad/roles/` y las
+claves se generan con:
+
+```sh
+bash scripts/plataforma/crear_api_keys.sh
+```
+
+La clave del asistente se guarda codificada en `ELASTIC_API_KEY`; Logstash y
+Metricbeat reciben `id:api_key`. El detalle de permisos, creación, rotación y
+revocación está en `docs/plataforma/api-keys.md`; el listado sin secretos, en
+`docs/plataforma/api-keys.json`.
+
+La prueba de que cada clave solo puede lo que necesita es:
+
+```sh
+bash scripts/plataforma/probar_api_keys.sh
+```
+
 ## Aviso para el equipo
 
 Con seguridad activada, `ELASTIC_URL` debe pasar a `https://127.0.0.1:9200` y
