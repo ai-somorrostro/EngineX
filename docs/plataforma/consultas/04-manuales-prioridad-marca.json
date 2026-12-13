@@ -1,0 +1,19 @@
+{
+  "index": "enginex-manuales",
+  "body": {
+    "size": 5,
+    "_source": ["make", "model", "year", "page", "document_page"],
+    "query": {
+      "bool": {
+        "must": [
+          { "match": { "text": "engine oil" } }
+        ],
+        "should": [
+          { "term": { "make": { "value": "mazda", "boost": 3 } } },
+          { "term": { "model": { "value": "cx-5", "boost": 2 } } }
+        ],
+        "minimum_should_match": 1
+      }
+    }
+  }
+}
