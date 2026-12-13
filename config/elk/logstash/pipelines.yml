@@ -1,16 +1,16 @@
 # Pipelines de EngineX. Logstash lee este fichero de /usr/share/logstash/config.
 # Cada pipeline tiene su propio directorio; no compartas el mismo .conf entre
 # varios pipelines o Logstash lo carga dos veces.
-- pipeline.id: enginex-documents
-  path.config: "/usr/share/logstash/pipeline/documents/*.conf"
+- pipeline.id: enginex-documentos
+  path.config: "/usr/share/logstash/pipeline/enginex-documentos/*.conf"
   pipeline.workers: 2
   pipeline.batch.size: 125
   pipeline.batch.delay: 50
 
 - pipeline.id: enginex-scraping-logs
-  path.config: "/usr/share/logstash/pipeline/scraping-logs/*.conf"
+  path.config: "/usr/share/logstash/pipeline/enginex-scraping-logs/*.conf"
   pipeline.workers: 1
 
-- pipeline.id: enginex-catalogo
-  path.config: "/usr/share/logstash/pipeline/catalogo/*.conf"
+- pipeline.id: enginex-carga-inicial
+  path.config: "/usr/share/logstash/pipeline/enginex-carga-inicial/*.conf"
   pipeline.workers: 1

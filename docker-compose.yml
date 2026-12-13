@@ -218,7 +218,7 @@ services:
     volumes:
       - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
       - ./config/elk/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
-      - ./config/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./config/elk/logstash/pipelines:/usr/share/logstash/pipeline:ro
       - ./data/logs/scraper:/var/log/enginex/scraper:ro
       - ./data/csv:/usr/share/logstash/catalogo:ro
       - certs:/usr/share/logstash/config/certs:ro
