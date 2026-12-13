@@ -210,7 +210,7 @@ services:
     command: ["logstash", "-f", "/usr/share/logstash/pipeline"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      LOGSTASH_API_KEY: ${LOGSTASH_API_KEY}
       LS_JAVA_OPTS: -Xms512m -Xmx512m
     ports:
       - "127.0.0.1:8080:8080"
