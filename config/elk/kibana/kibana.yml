@@ -3,9 +3,12 @@ server.port: 5601
 server.host: "0.0.0.0"
 
 # Los nombres de servicio se resuelven dentro de la red de Docker Compose.
+# El clúster usa TLS; las credenciales y las claves de cifrado llegan por
+# variables de entorno desde docker-compose.yml.
 elasticsearch.hosts:
-  - "http://first-node:9200"
-  - "http://second-node:9200"
-  - "http://third-node:9200"
+  - "https://first-node:9200"
+  - "https://second-node:9200"
+  - "https://third-node:9200"
 
-# La seguridad está desactivada en el clúster de desarrollo.
+elasticsearch.ssl.certificateAuthorities:
+  - "/usr/share/kibana/config/certs/ca/ca.crt"
