@@ -6,6 +6,7 @@
     "mappings": {
       "dynamic": "strict",
       "properties": {
+        "@timestamp": { "type": "date" },
         "make": { "type": "keyword" },
         "model": { "type": "keyword" },
         "yearFrom": { "type": "integer" },
@@ -19,7 +20,7 @@
         "gearboxType": { "type": "keyword" },
         "drivetrain": { "type": "keyword" },
         "seats": { "type": "integer" },
-        "engineDisplacement": { "type": "integer" },
+        "engineDisplacement": { "type": "keyword" },
         "ruta_pdf": { "type": "keyword", "index": false },
         "ruta_imagenes": { "type": "keyword", "index": false }
       }

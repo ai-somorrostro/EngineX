@@ -49,20 +49,23 @@ Campos principales: `fecha`, `id`, `propietario`, `revision`, `titulo`,
 `anterior`, `contexto_ultima`, `ultima`, `pendiente`, `eligiendo`, `coche.*` y
 `mensajes.*` (rol, texto, manual_url, coches, fuentes).
 
-## `enginex-catalogo` · plantilla `040-catalogo`
+## `enginex-catalogo` · plantilla `enginex-catalogo`
 
 `dynamic: strict` y las columnas exactas de `data/csv/mazda-catalogo.csv`:
 `make`, `model`, `yearFrom`, `yearTo`, `codigo_modelo`, `es_ev`, `bodyType`,
 `categoria`, `enginePowerBhp`, `engineFuelType`, `gearboxType`, `drivetrain`,
-`seats`, `engineDisplacement`, `ruta_pdf`, `ruta_imagenes`.
+`seats`, `engineDisplacement`, `ruta_pdf`, `ruta_imagenes`, más `@timestamp`.
+`engineDisplacement` es `keyword` porque los valores son del estilo `2.5 L`.
 
-## `enginex-scraping-logs-*` · plantilla `050-scraping-logs`
+## `enginex-scraping-logs-*` · plantilla `enginex-scraping-logs`
 
 Índice diario, `dynamic: strict`. Campos: `@timestamp`, `nivel`, `scraper`,
-`anio`, `filas`, `errores`, `duracion_s`, `mensaje`, `fichero`, `tags`.
-El pipeline de Logstash debe emitir exactamente estos campos.
+`anio`, `modelo`, `pdf`, `img`, `http_status`, `duration_ms`, `filas`,
+`errores`, `duracion_s`, `mensaje`, `fichero`, `tags`.
+El pipeline de Logstash emite exactamente estos campos a partir del formato
+real de `data/logs/scraper/scrapermazda.log`.
 
-## `enginex-scraping-errores-*` · plantilla `060-scraping-errores`
+## `enginex-scraping-errores-*` · plantilla `enginex-scraping-errores`
 
 Líneas que no cumplen el grok: `@timestamp`, `mensaje`, `linea`, `fichero`, `tags`.
 
