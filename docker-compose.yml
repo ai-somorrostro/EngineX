@@ -207,9 +207,9 @@ services:
 
   logstash:
     image: docker.elastic.co/logstash/logstash:9.5.5
-    command: ["logstash", "-f", "/usr/share/logstash/pipeline"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPIC_DOCUMENTOS: enginex.documents
       LOGSTASH_API_KEY: ${LOGSTASH_API_KEY}
       LS_JAVA_OPTS: -Xms512m -Xmx512m
     ports:
@@ -217,8 +217,12 @@ services:
       - "127.0.0.1:9600:9600"
     volumes:
       - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./config/elk/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
       - ./config/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./data/logs/scraper:/var/log/enginex/scraper:ro
+      - ./data/csv:/usr/share/logstash/catalogo:ro
       - certs:/usr/share/logstash/config/certs:ro
+      - logstash_data:/usr/share/logstash/data
     depends_on:
       setup:
         condition: service_completed_successfully
@@ -240,6 +244,7 @@ volumes:
   kafka_data:
   prefect_data:
   certs:
+  logstash_data:
   # Volúmenes del clúster 9.5.5. Los del antiguo 8.17
   # (enginex_elasticsearch_*_data) se conservan como respaldo, pero ya no
   # están declarados aquí para evitar reutilizarlos por error.
