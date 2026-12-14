@@ -1,0 +1,3 @@
+ERROR: Kibana no tiene una clave de cifrado permanente.
+Activa la seguridad y define XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY.
+Sin ella, las reglas y los conectores devuelven HTTP 500.
