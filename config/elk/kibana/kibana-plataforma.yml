@@ -1,0 +1,17 @@
+# Configuración de Kibana 9.5.5 para Docker.
+#
+# Las claves de cifrado de saved objects, reporting y seguridad llegan por
+# variables de entorno desde docker-compose.yml; no se versionan aquí.
+server.port: 5601
+server.host: "0.0.0.0"
+
+# Los nombres de servicio se resuelven dentro de la red de Docker Compose.
+# El clúster usa TLS; las credenciales y las claves de cifrado llegan por
+# variables de entorno desde docker-compose.yml.
+elasticsearch.hosts:
+  - "https://first-node:9200"
+  - "https://second-node:9200"
+  - "https://third-node:9200"
+
+elasticsearch.ssl.certificateAuthorities:
+  - "/usr/share/kibana/config/certs/ca/ca.crt"

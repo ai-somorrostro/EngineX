@@ -1,0 +1,35 @@
+{
+  "Qwen4-35B-A3B-UD-Q4_K_XL": {
+    "tiempo_ejecucion": 2138.2254270941485,
+    "muestras": 1000,
+    "velocidad_media": 2.0911725749915933,
+    "ttft_medio": 0.7288133748129476,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 112.81601058521578,
+    "muestras_tps": 1000,
+    "vram_media": 22.991509765625,
+    "vram_pico": 22.99609375
+  },
+  "inkling-2-mini": {
+    "tiempo_ejecucion": 5669.4376019591,
+    "muestras": 1000,
+    "velocidad_media": 5.618476532229688,
+    "ttft_medio": 4.409387185396394,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 82.82124229545822,
+    "muestras_tps": 1000,
+    "vram_media": 16.041349609375,
+    "vram_pico": 16.05078125
+  },
+  "qwen3.8-27b": {
+    "tiempo_ejecucion": 2020.2631488640327,
+    "muestras": 1000,
+    "velocidad_media": 1.9667857334951404,
+    "ttft_medio": 0.5215038017465268,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 37.91080195175615,
+    "muestras_tps": 1000,
+    "vram_media": 16.96959375,
+    "vram_pico": 16.970703125
+  }
+}

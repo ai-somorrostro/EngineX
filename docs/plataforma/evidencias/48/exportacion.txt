@@ -1,0 +1,6 @@
+AVISO: Kibana no permite exportar reglas y conectores; se exportan
+       solo data views, visualizaciones y dashboards.
+Exportados 45 objetos en /home/g6/EngineX-plataforma/config/elk/kibana/saved_objects/enginex-dashboards.ndjson
+  dashboard        6
+  index-pattern    9
+  lens             30

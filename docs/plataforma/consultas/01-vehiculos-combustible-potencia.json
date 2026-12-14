@@ -1,0 +1,23 @@
+{
+  "index": "enginex-catalogo",
+  "body": {
+    "size": 10,
+    "_source": ["make", "model", "yearFrom", "yearTo", "codigo_modelo", "engineFuelType", "enginePowerBhp", "bodyType", "es_ev"],
+    "query": {
+      "bool": {
+        "filter": [
+          { "term": { "engineFuelType": "Gasoline" } },
+          { "range": { "enginePowerBhp": { "gte": 150, "lte": 250 } } }
+        ],
+        "must_not": [
+          { "term": { "es_ev": true } }
+        ]
+      }
+    },
+    "sort": [
+      { "enginePowerBhp": "desc" },
+      { "make": "asc" },
+      { "model": "asc" }
+    ]
+  }
+}

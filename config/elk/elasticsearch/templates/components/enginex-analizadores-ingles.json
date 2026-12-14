@@ -1,0 +1,64 @@
+{
+  "template": {
+    "settings": {
+      "analysis": {
+        "filter": {
+          "enginex_apostrophe": {
+            "type": "apostrophe"
+          },
+          "enginex_stop_ingles": {
+            "type": "stop",
+            "stopwords": "_english_"
+          },
+          "enginex_stemmer_ingles": {
+            "type": "stemmer",
+            "language": "english"
+          },
+          "enginex_sinonimos": {
+            "type": "synonym_graph",
+            "synonyms": [
+              "tyre, tire",
+              "tyres, tires",
+              "tpms, tire pressure monitoring system",
+              "sat nav, satellite navigation, navigation",
+              "boot, trunk",
+              "bonnet, hood",
+              "windscreen, windshield",
+              "petrol, gasoline",
+              "diesel, gasoil",
+              "gearbox, transmission",
+              "handbrake, parking brake",
+              "airbag, air bag"
+            ]
+          }
+        },
+        "analyzer": {
+          "enginex_ingles": {
+            "type": "custom",
+            "tokenizer": "standard",
+            "filter": [
+              "lowercase",
+              "enginex_apostrophe",
+              "enginex_stop_ingles",
+              "enginex_stemmer_ingles"
+            ]
+          },
+          "enginex_ingles_busqueda": {
+            "type": "custom",
+            "tokenizer": "standard",
+            "filter": [
+              "lowercase",
+              "enginex_apostrophe",
+              "enginex_stop_ingles",
+              "enginex_sinonimos",
+              "enginex_stemmer_ingles"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "descripcion": "Analizador ingles con stemming y sinonimos de automocion. Los sinonimos van en linea para no copiar ficheros a cada nodo."
+  }
+}

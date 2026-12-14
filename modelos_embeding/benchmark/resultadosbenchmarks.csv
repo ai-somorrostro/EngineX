@@ -1,0 +1,10 @@
+metrica,embeddinggemma,minilm,qwen3
+Recall@3,0.6140,0.4380,0.7120
+Precision@3,0.2047,0.1460,0.2373
+MRR@3,0.5022,0.3365,0.5868
+NDCG@3,0.5309,0.3626,0.6191
+MAP@3,0.5022,0.3365,0.5868
+Similarity score,0.6750,0.7273,0.7476
+Vram media,4.78 GB,0.69 GB,23.43 GB
+Tiempo de ejecucion,1863.20 s,173.05 s,11542.38 s
+Evaluadas,1000/1000,1000/1000,1000/1000

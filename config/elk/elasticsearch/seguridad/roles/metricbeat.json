@@ -1,0 +1,13 @@
+{
+  "cluster": ["monitor", "read_ilm", "read_pipeline"],
+  "indices": [
+    {
+      "names": ["enginex-*"],
+      "privileges": ["monitor", "view_index_metadata"]
+    },
+    {
+      "names": ["metricbeat-*", ".monitoring-*"],
+      "privileges": ["auto_configure", "create_doc", "view_index_metadata"]
+    }
+  ]
+}

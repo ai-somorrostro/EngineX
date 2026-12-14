@@ -1,0 +1,33 @@
+{
+  "index_patterns": ["enginex-scraping-logs-*"],
+  "priority": 300,
+  "composed_of": ["enginex-settings-comunes"],
+  "template": {
+    "settings": {
+      "index.lifecycle.name": "enginex-scraping-logs-policy"
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "nivel": { "type": "keyword" },
+        "scraper": { "type": "keyword" },
+        "anio": { "type": "integer" },
+        "modelo": { "type": "keyword" },
+        "pdf": { "type": "keyword" },
+        "img": { "type": "keyword" },
+        "http_status": { "type": "integer" },
+        "duration_ms": { "type": "integer" },
+        "filas": { "type": "integer" },
+        "errores": { "type": "integer" },
+        "duracion_s": { "type": "float" },
+        "mensaje": { "type": "text" },
+        "fichero": { "type": "keyword", "index": false },
+        "tags": { "type": "keyword" }
+      }
+    }
+  },
+  "_meta": {
+    "descripcion": "Indice diario de ejecuciones del scraper. Cubre el formato real de scrapermazda.log (timestamp NIVEL [mazda] anio modelo: pdf=... img=... status=... duration_ms=...) y las lineas de resumen con anio/filas/errores/duracion_s."
+  }
+}

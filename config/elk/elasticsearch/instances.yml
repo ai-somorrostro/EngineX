@@ -1,0 +1,19 @@
+instances:
+  - name: first-node
+    dns:
+      - first-node
+      - localhost
+    ip:
+      - 127.0.0.1
+  - name: second-node
+    dns:
+      - second-node
+      - localhost
+    ip:
+      - 127.0.0.1
+  - name: third-node
+    dns:
+      - third-node
+      - localhost
+    ip:
+      - 127.0.0.1

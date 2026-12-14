@@ -1,0 +1,22 @@
+# Nodo 1 del clúster local de EngineX.
+# Copiar en stack/first-node/config/elasticsearch.yml.
+cluster.name: EngineX
+node.name: node-1
+node.roles: [data, master, ingest]
+
+network.host: 127.0.0.1
+# 9210-9212 para convivir con el clúster Docker compartido (9200-9202).
+http.port: 9210
+transport.port: 9310
+
+discovery.seed_hosts: ["127.0.0.1:9310", "127.0.0.1:9311", "127.0.0.1:9312"]
+
+# Descomentar solo durante el primer arranque de un clúster nuevo.
+# Una vez formado el clúster, volver a comentarlo en los tres nodos.
+# cluster.initial_master_nodes: ["node-1", "node-2", "node-3"]
+
+# Seguridad desactivada únicamente para desarrollo local.
+# Activar TLS y API keys antes de exponer el clúster fuera de la máquina.
+xpack.security.enabled: false
+xpack.security.transport.ssl.enabled: false
+xpack.security.http.ssl.enabled: false

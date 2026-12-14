@@ -1,0 +1,435 @@
+import base64
+import io
+import os
+import re
+import time
+from datetime import datetime, timezone
+from threading import Lock, Thread
+from typing import Annotated, Literal
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+
+from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.responses import FileResponse
+from PIL import Image
+from pydantic import BaseModel, Field, StringConstraints
+
+from modelos_embeding.embedder import liberar_embedder, obtener_embedder
+from rag.catalogo import consultar_catalogo
+from rag.conversaciones import router as conversaciones
+from rag.elastic import peticion, url_elasticsearch, url_indice
+from rag.imagenes_manual import (
+    archivo_manual,
+    enlace_manual,
+    imagenes_de_pagina,
+    raiz_imagenes,
+    raiz_manuales,
+)
+from rag.asistente import (
+    ampliar_contexto,
+    consulta_en_ingles,
+    descargar_modelo,
+    ejecutar_agente_busqueda,
+    interpretar_coche,
+    listar_coches,
+    llama_pid,
+    manuales_del_modelo,
+    precargar_modelo,
+    recuperar_documentos,
+    responder_con_fuentes,
+)
+from rag.infra.config import MODELO_LOCAL
+from rag.videollamada import router as videollamada
+
+app = FastAPI(title="Antonio Lobato")
+app.include_router(conversaciones)
+app.include_router(videollamada)
+
+Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class Pregunta(BaseModel):
+    pregunta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    marca: Texto
+    modelo: Texto
+    anio: int | None = Field(default=None, ge=1900, le=2100)
+    agente: bool = False
+
+
+class PreguntaChat(Pregunta):
+    anterior: Annotated[str, StringConstraints(max_length=1000)] = ""
+
+
+class ElegirAnio(BaseModel):
+    estado: Literal["elegir_anio"] = "elegir_anio"
+    anios: list[int]
+
+
+class Fuente(BaseModel):
+    manual: str
+    pagina: int
+    url: str | None = None
+    fragmento: str = ""
+    puntuacion: float | None = None
+    imagenes: list[str] = Field(default_factory=list)
+
+
+class Respuesta(Pregunta):
+    respuesta: str
+    fuentes: list[Fuente]
+    traza: list[dict] = Field(default_factory=list)
+    manual_url: str | None = None
+    estado: Literal["respondida", "sin_evidencia", "sin_manual"]
+    tiempo_respuesta_ms: float | None = None
+    fecha: datetime
+
+
+class EntradaHistorial(Respuesta):
+    id: str
+
+
+def url_historial():
+    return url_indice(os.getenv("ELASTIC_HISTORY_INDEX", "enginex-historial"))
+
+
+@app.get("/catalogo")
+def catalogo(pregunta: Annotated[str, Query(max_length=1000)] = "", marca: Annotated[str, Query(max_length=80)] = ""):
+    manuales = raiz_manuales()
+    return consultar_catalogo(manuales.parent / "csv", manuales, pregunta, marca)
+
+
+@app.get("/imagenes/{marca}/{modelo}/{nombre}", include_in_schema=False)
+def abrir_imagen(marca: str, modelo: str, nombre: str):
+    raiz = raiz_imagenes()
+    ruta = (raiz / marca / modelo / nombre).resolve()
+    if not ruta.is_relative_to(raiz) or ruta.suffix.lower() != ".png" or not ruta.is_file():
+        raise HTTPException(404, "Esa imagen no está disponible.")
+    return FileResponse(ruta, media_type="image/png")
+
+
+@app.get("/manuales/{marca}/{nombre}", include_in_schema=False)
+def abrir_manual(marca: str, nombre: str):
+    archivo = archivo_manual(f"{marca}/{nombre}")
+    if archivo is None:
+        raise HTTPException(404, "Ese manual no está disponible.")
+    return FileResponse(archivo, media_type="application/pdf")
+
+
+@app.get("/chat/anios", response_model=list[int])
+def anios_chat(marca: Texto, modelo: Texto):
+    try:
+        manuales = manuales_del_modelo(
+            url_elasticsearch(),
+            os.getenv("ELASTIC_INDEX", "enginex-manuales"),
+            marca.lower(),
+            "-".join(modelo.lower().split()),
+        )
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
+    return sorted(manuales, reverse=True)
+
+
+def _codificar_imagen_b64(ruta_rel: str) -> str:
+    archivo = raiz_imagenes() / ruta_rel
+    with Image.open(archivo) as foto:
+        if foto.mode in ("RGBA", "LA", "P"):
+            fondo = Image.new("RGB", foto.size, (255, 255, 255))
+            fondo.paste(foto.convert("RGBA"), mask=foto.convert("RGBA").split()[-1])
+            foto = fondo
+        elif foto.mode != "RGB":
+            foto = foto.convert("RGB")
+        foto.thumbnail((1024, 1024))
+        buf = io.BytesIO()
+        foto.save(buf, format="JPEG", quality=85)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _preparar_imagenes(documentos: list[dict], limite: int = 4) -> list[dict]:
+    markdown = raiz_manuales().parent / "markdown"
+    imagenes_dir = raiz_imagenes()
+    vistas: set[str] = set()
+    resultado: list[dict] = []
+    for doc in documentos:
+        for ruta in imagenes_de_pagina(doc["manual"], doc["page"], markdown, imagenes_dir):
+            if ruta in vistas:
+                continue
+            vistas.add(ruta)
+            try:
+                b64 = _codificar_imagen_b64(ruta)
+            except OSError:
+                continue
+            resultado.append({
+                "id": f"IMG_{len(resultado) + 1}",
+                "url": f"/imagenes/{quote(ruta)}",
+                "b64": b64,
+                "pagina": doc["page"],
+            })
+            if len(resultado) >= limite:
+                return resultado
+    return resultado
+
+
+def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Respuesta | ElegirAnio:
+    t_inicio = time.monotonic()
+    marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
+    modelo = "-".join(datos.modelo.lower().split()).removeprefix(f"{marca}-") or "-".join(datos.modelo.lower().split())
+    url = url_elasticsearch()
+    indice = os.getenv("ELASTIC_INDEX", "enginex-manuales")
+    modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+    consulta = datos.pregunta
+
+    try:
+        anio = datos.anio
+        if anio is None or any(c.isdigit() for c in modelo):
+            manuales = manuales_del_modelo(url, indice, marca, modelo)
+            if anio is None and len(manuales) > 1:
+                return ElegirAnio(anios=sorted(manuales, reverse=True))
+            if anio is None and manuales:
+                anio = next(iter(manuales))
+            coincidencias = manuales.get(anio, set())
+            if modelo not in coincidencias and len(coincidencias) == 1:
+                modelo = coincidencias.pop()
+
+        documentos = []
+        traza: list[dict] = []
+        if anio is not None:
+            if castellano:
+                try:
+                    consulta = consulta_en_ingles(datos.pregunta, modelo_local, anterior)
+                except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
+                    raise HTTPException(503, "No se pudo preparar la búsqueda en inglés.") from error
+            if datos.agente:
+                documentos, traza, _ = ejecutar_agente_busqueda(
+                    consulta, obtener_embedder(), url, indice,
+                    modelo_llm=modelo_local, marca=marca, modelo=modelo, anio=anio,
+                )
+            else:
+                documentos = recuperar_documentos(
+                    consulta, marca, modelo, anio, obtener_embedder(), url, indice,
+                )
+            documentos = ampliar_contexto(documentos, url, indice)
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
+
+    imagenes_disp = _preparar_imagenes(documentos) if documentos else []
+    try:
+        texto, fuentes = responder_con_fuentes(
+            consulta, documentos, modelo_local, castellano=castellano, imagenes=imagenes_disp,
+        )
+    except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
+        raise HTTPException(503, "No se pudo consultar el modelo local.") from error
+
+    en_texto = set(re.findall(r"\[\[IMG:([^\]]+)\]\]", texto))
+    mapa_docs = {(d["manual"], d["page"]): d for d in documentos}
+    for fuente in fuentes:
+        doc_origen = mapa_docs.get((fuente["manual"], fuente["pagina"]), {})
+        fuente["url"] = enlace_manual(fuente["manual"], fuente["pagina"])
+        fuente["fragmento"] = (doc_origen.get("text") or "")[:600]
+        fuente["puntuacion"] = doc_origen.get("puntuacion")
+        fuente["imagenes"] = [
+            url_img
+            for ruta in imagenes_de_pagina(
+                fuente["manual"], fuente["pagina"], raiz_manuales().parent / "markdown", raiz_imagenes(),
+            )
+            if (url_img := f"/imagenes/{quote(ruta)}") not in en_texto
+        ]
+
+    estado = "respondida" if fuentes else "sin_evidencia" if documentos else "sin_manual"
+    if castellano and estado == "sin_evidencia":
+        texto = "No encontré una respuesta en las páginas consultadas del manual."
+    elif castellano and estado == "sin_manual":
+        texto = "No encontré un manual para ese coche y año."
+
+    return Respuesta(
+        **datos.model_dump(exclude={"anio"}),
+        anio=anio,
+        respuesta=texto,
+        fuentes=fuentes,
+        traza=traza,
+        estado=estado,
+        manual_url=enlace_manual(documentos[0]["manual"]) if estado == "sin_evidencia" else None,
+        tiempo_respuesta_ms=round((time.monotonic() - t_inicio) * 1000, 2),
+        fecha=datetime.now(timezone.utc),
+    )
+
+
+TIMEOUT_INACTIVIDAD_S = 120.0
+_ping_lock = Lock()
+_ultimo_ping = 0.0
+_cargando_modelo = False
+_vigilante_iniciado = False
+
+
+def _vigilar_inactividad():
+    global _ultimo_ping
+    while True:
+        time.sleep(10)
+        with _ping_lock:
+            ultimo = _ultimo_ping
+            cargando = _cargando_modelo
+        if not ultimo or cargando:
+            continue
+        if time.monotonic() - ultimo >= TIMEOUT_INACTIVIDAD_S:
+            if llama_pid() is not None:
+                liberar_embedder()
+                descargar_modelo()
+            with _ping_lock:
+                if _ultimo_ping == ultimo:
+                    _ultimo_ping = 0.0
+
+
+def _registrar_actividad():
+    global _ultimo_ping, _vigilante_iniciado
+    with _ping_lock:
+        _ultimo_ping = time.monotonic()
+        if not _vigilante_iniciado:
+            _vigilante_iniciado = True
+            Thread(target=_vigilar_inactividad, daemon=True).start()
+
+
+def _asegurar_modelo_cargado():
+    global _cargando_modelo
+    with _ping_lock:
+        if llama_pid() is not None or _cargando_modelo:
+            return
+        _cargando_modelo = True
+
+    def _cargar():
+        global _cargando_modelo
+        try:
+            obtener_embedder()
+            modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+            try:
+                precargar_modelo(modelo)
+            except (OSError, TimeoutError, RuntimeError):
+                pass
+        finally:
+            with _ping_lock:
+                _cargando_modelo = False
+
+    Thread(target=_cargar, daemon=True).start()
+
+
+@app.post("/chat/ping")
+def ping_chat():
+    _registrar_actividad()
+    _asegurar_modelo_cargado()
+    cargado = (llama_pid() is not None) and (not _cargando_modelo)
+    return {"ok": True, "cargado": cargado, "cargando": _cargando_modelo}
+
+
+@app.post("/chat/cargar")
+def cargar_modelos_chat():
+    _registrar_actividad()
+    _asegurar_modelo_cargado()
+    return {"ok": True}
+
+
+@app.post("/chat/descargar")
+def descargar_modelos_chat():
+    liberar_embedder()
+    descargar_modelo()
+    return {"ok": True}
+
+
+class InterpretarEntrada(BaseModel):
+    mensaje: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    marca: Annotated[str, StringConstraints(max_length=80)] = ""
+    modelo: Annotated[str, StringConstraints(max_length=80)] = ""
+    anio: int | None = Field(default=None, ge=1900, le=2100)
+
+
+class InterpretarSalida(BaseModel):
+    marca: str
+    modelo: str
+    anio: int | None = None
+    sin_anio: bool = False
+    es_pregunta: bool = False
+
+
+_catalogo_modelos_cache: dict[str, list[str]] | None = None
+
+
+def _catalogo_modelos() -> dict[str, list[str]]:
+    global _catalogo_modelos_cache
+    if _catalogo_modelos_cache is None:
+        por_marca: dict[str, set[str]] = {}
+        for c, _ in listar_coches(url_elasticsearch(), os.getenv("ELASTIC_INDEX", "enginex-manuales")):
+            por_marca.setdefault(c["make"], set()).add(c["model"])
+        _catalogo_modelos_cache = {m: sorted(mods) for m, mods in sorted(por_marca.items())}
+    return _catalogo_modelos_cache
+
+
+@app.post("/chat/interpretar", response_model=InterpretarSalida)
+def interpretar_chat(datos: InterpretarEntrada):
+    _registrar_actividad()
+    modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+    try:
+        cat = _catalogo_modelos()
+        res = interpretar_coche(
+            datos.mensaje, datos.marca, datos.modelo, datos.anio, cat, modelo_local,
+        )
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
+    except (OSError, ValueError, KeyError, IndexError) as error:
+        raise HTTPException(503, "No se pudo interpretar el vehículo con el modelo local.") from error
+    return InterpretarSalida(**res)
+
+
+def _registrar_consulta_historial(respuesta: Respuesta) -> None:
+    """Guarda la consulta individual en `enginex-historial` para análisis en Kibana."""
+    try:
+        peticion(f"{url_historial()}/_doc", "POST", respuesta.model_dump(mode="json"), timeout=5)
+    except (HTTPError, URLError, TimeoutError):
+        pass
+
+
+@app.post("/chat/respuesta", response_model=Respuesta | ElegirAnio)
+def responder_chat(datos: PreguntaChat):
+    _registrar_actividad()
+    resultado = resolver_pregunta(datos, castellano=True, anterior=datos.anterior)
+    if isinstance(resultado, Respuesta):
+        _registrar_consulta_historial(resultado)
+    return resultado
+
+
+@app.post("/chat/agente", response_model=Respuesta | ElegirAnio)
+def responder_chat_agente(datos: PreguntaChat):
+    """Responde usando el bucle agéntico sobre Elasticsearch y devuelve la traza de herramientas."""
+    _registrar_actividad()
+    resultado = resolver_pregunta(datos.model_copy(update={"agente": True}), castellano=True, anterior=datos.anterior)
+    if isinstance(resultado, Respuesta):
+        _registrar_consulta_historial(resultado)
+    return resultado
+
+
+@app.post(
+    "/preguntas", response_model=EntradaHistorial | ElegirAnio, status_code=201,
+    responses={200: {"model": ElegirAnio}},
+)
+def preguntar(datos: Pregunta, respuesta_http: Response):
+    respuesta = resolver_pregunta(datos)
+    if isinstance(respuesta, ElegirAnio):
+        respuesta_http.status_code = 200
+        return respuesta
+    try:
+        guardado = peticion(f"{url_historial()}/_doc?refresh=wait_for", "POST", respuesta.model_dump(mode="json"))
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo guardar la consulta en el historial.") from error
+    return EntradaHistorial(id=guardado["_id"], **respuesta.model_dump())
+
+
+@app.get("/historial", response_model=list[EntradaHistorial])
+def consultar_historial(limite: Annotated[int, Query(ge=1, le=100)] = 20):
+    try:
+        datos = peticion(f"{url_historial()}/_search", "POST", {
+            "size": limite,
+            "sort": [{"fecha": {"order": "desc", "unmapped_type": "date"}}],
+        })
+    except HTTPError as error:
+        if error.code == 404:
+            return []
+        raise HTTPException(503, "No se pudo leer el historial.") from error
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo conectar al historial.") from error
+    return [EntradaHistorial(id=item["_id"], **item["_source"]) for item in datos["hits"]["hits"]]

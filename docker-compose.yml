@@ -1,0 +1,233 @@
+services:
+  postgres:
+    image: postgres:16
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  kafka:
+    image: apache/kafka:3.9.0
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    volumes:
+      - kafka_data:/tmp/kraft-combined-logs
+
+  prefect:
+    image: prefecthq/prefect:3-python3.12
+    command: prefect server start --host 0.0.0.0
+    ports:
+      - "4200:4200"
+    volumes:
+      - prefect_data:/root/.prefect
+
+  first-node:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
+    environment:
+      node.name: first-node
+      node.roles: master,data,ingest
+      cluster.name: enginex
+      discovery.seed_hosts: first-node,second-node,third-node
+      cluster.initial_master_nodes: first-node,second-node,third-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    ports:
+      - "127.0.0.1:9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+    volumes:
+      - elasticsearch9_first_data:/usr/share/elasticsearch/data
+
+  second-node:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
+    environment:
+      node.name: second-node
+      node.roles: master,data,ingest
+      cluster.name: enginex
+      discovery.seed_hosts: first-node,second-node,third-node
+      cluster.initial_master_nodes: first-node,second-node,third-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    ports:
+      - "127.0.0.1:9201:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+    volumes:
+      - elasticsearch9_second_data:/usr/share/elasticsearch/data
+
+  third-node:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
+    environment:
+      node.name: third-node
+      node.roles: master,data,ingest
+      cluster.name: enginex
+      discovery.seed_hosts: first-node,second-node,third-node
+      cluster.initial_master_nodes: first-node,second-node,third-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    ports:
+      - "127.0.0.1:9202:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+    volumes:
+      - elasticsearch9_third_data:/usr/share/elasticsearch/data
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.5
+    ports:
+      - "127.0.0.1:5601:5601"
+    volumes:
+      - ./config/elk/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+    depends_on:
+      - first-node
+      - second-node
+      - third-node
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.5.5
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9600:9600"
+    volumes:
+      - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./config/elk/logstash/pipelines-local.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - ./config/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./data/logs/scraper:/var/log/enginex/scraper:ro
+      - logstash_data:/usr/share/logstash/data
+    depends_on:
+      - kafka
+      - first-node
+      - second-node
+      - third-node
+
+  metricbeat:
+    image: docker.elastic.co/beats/metricbeat:9.5.5
+    user: root
+    command: ["--strict.perms=false", "-e", "--system.hostfs=/hostfs"]
+    volumes:
+      - ./config/elk/metricbeat/metricbeat-local.yml:/usr/share/metricbeat/metricbeat.yml:ro
+      - /proc:/hostfs/proc:ro
+      - /sys/fs/cgroup:/hostfs/sys/fs/cgroup:ro
+      - /:/hostfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - first-node
+      - second-node
+      - third-node
+      - kibana
+
+  postgres-web:
+    image: postgres:16
+    ports:
+      - "127.0.0.1:55432:5432"
+    environment:
+      POSTGRES_DB: ${ENGINEX_DB_NAME:-enginex_web}
+      POSTGRES_USER: ${ENGINEX_DB_USER:-enginex}
+      POSTGRES_PASSWORD: ${ENGINEX_DB_PASSWORD:-enginex-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ENGINEX_DB_USER:-enginex} -d ${ENGINEX_DB_NAME:-enginex_web}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_web_data:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+      dockerfile: rag/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      ELASTIC_URL: http://first-node:9200
+      ELASTIC_API_KEY: ${ELASTIC_API_KEY:-}
+      LLAMA_SERVER_URL: ${LLAMA_SERVER_URL:-http://host.docker.internal:11435}
+      HF_HUB_CACHE: /app/modelos/embeding
+      ASR_MODEL_DIR: /app/modelos/audio-texto/Qwen3-ASR-1.7B
+      TTS_API_URL: ${TTS_API_URL:-http://host.docker.internal:8010/v1/tts}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data:ro
+      - ./modelos:/app/modelos:ro
+    depends_on:
+      first-node:
+        condition: service_healthy
+      second-node:
+        condition: service_healthy
+      third-node:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Web/Dockerfile
+    ports:
+      - "127.0.0.1:8086:8085"
+    environment:
+      ENGINEX_CHAT_API_URL: http://api:8000
+      ENGINEX_DATA_DIR: /app/data
+      ENGINEX_DB_HOST: postgres-web
+      ENGINEX_DB_PORT: 5432
+      ENGINEX_DB_NAME: ${ENGINEX_DB_NAME:-enginex_web}
+      ENGINEX_DB_USER: ${ENGINEX_DB_USER:-enginex}
+      ENGINEX_DB_PASSWORD: ${ENGINEX_DB_PASSWORD:-enginex-local}
+    volumes:
+      - ./data:/app/data:ro
+      - web_cache_fotos:/app/Web/.cache_fotos
+    depends_on:
+      postgres-web:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    network_mode: host
+    command:
+      - "http"
+      - "8086"
+      - "--url=${NGROK_URL:-impairable-margaret-unsurrounded.ngrok-free.dev}"
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+
+volumes:
+  postgres_data:
+  postgres_web_data:
+  web_cache_fotos:
+  kafka_data:
+  prefect_data:
+  logstash_data:
+  # Volúmenes del clúster 9.5.5. Los del antiguo 8.17
+  # (enginex_elasticsearch_*_data) se conservan como respaldo, pero ya no
+  # están declarados aquí para evitar reutilizarlos por error.
+  elasticsearch9_first_data:
+  elasticsearch9_second_data:
+  elasticsearch9_third_data:

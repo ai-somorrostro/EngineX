@@ -1,0 +1,18 @@
+== Importando visualizaciones ==
+OK  lens       Vehículos por marca
+OK  lens       Vehículos por combustible
+OK  lens       Potencia media por carrocería
+OK  lens       Ejecuciones del scraper por día
+OK  lens       Filas y errores por día
+OK  lens       Errores de scraping por fichero
+OK  lens       CPU media por VM
+OK  lens       Memoria usada por VM
+OK  lens       Disco usado por VM
+OK  lens       Tráfico de red por VM
+OK  lens       Nodos de Elasticsearch
+OK  lens       Tiempo medio de respuesta
+OK  lens       Percentil 95 de respuesta
+== Importando dashboards ==
+OK  dashboard  [ENGINEX] Datos
+OK  dashboard  [ENGINEX] Operación
+OK  dashboard  [ENGINEX] Chatbot

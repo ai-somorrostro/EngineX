@@ -1,0 +1,69 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Cachés y resultados de pruebas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Virtual environments
+.venv/
+
+# Environment
+.env
+.env.*
+!.env.example
+password.txt
+
+# Dependencies and build output
+node_modules/
+build/
+dist/
+
+# Logs
+*.log
+logs/
+
+# Contexto y enunciado del Reto
+Reto/
+
+# Web
+Web/.postgres/
+Web/.postgres-local/
+Web/.postgresql/
+Web/.cache_fotos/
+
+# Servicios y distribuciones locales
+enginex-stack/
+comprimidos/
+stack/
+*.tar.gz
+
+# Documentos y archivos generados a partir de los docs
+data/*
+
+# Pesos, cachés y artefactos de modelos locales
+modelos/*
+!modelos/README.md
+!modelos/entorno.sh
+
+# Modelos y datos locales de benchmark
+modelos_decision/modelos/*
+modelos_decision/benchmark/data/*
+modelos_decision/llama.cpp/*
+# Certificados de la plataforma
+certs/
+certs-distribuido/
+
+# Claves generadas por scripts/plataforma/crear_api_keys.sh
+.env.api-keys
+
+# Log de muestra para probar el pipeline de scraping
+!config/elk/logstash/pruebas/*.log
+
+Web/.cache_fotos/

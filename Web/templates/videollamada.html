@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0b">
+  <title>Videollamada · Antonio Lobato · Enginex</title>
+  <link rel="icon" href="/static/marca-x.png" type="image/png">
+  <link rel="stylesheet" href="/static/videollamada.css">
+</head>
+<body>
+  <main class="llamada">
+    <video class="camara" id="camara" autoplay playsinline muted></video>
+    <canvas id="captura-canvas" hidden></canvas>
+    <audio id="respuesta-audio" playsinline></audio>
+
+    <header class="hud-superior">
+      <div class="estado-pill" id="estado-pill" role="status" aria-live="polite">
+        <span class="estado-punto" aria-hidden="true"></span>
+        <span id="estado-texto">Iniciando cámara y micrófono…</span>
+      </div>
+      <span class="vehiculo-pill" id="vehiculo-pill" hidden></span>
+    </header>
+
+    <div class="panel-llamada">
+      <section class="subtitulo" id="subtitulo" hidden aria-live="polite">
+        <p class="subtitulo-usuario" id="texto-usuario" hidden></p>
+        <p id="texto-asistente" hidden></p>
+        <div class="subtitulo-fuentes" id="fuentes-lista" hidden></div>
+      </section>
+
+      <footer class="controles">
+        <button class="control" id="btn-girar" type="button" aria-label="Dar la vuelta a la cámara" title="Cambiar a cámara selfie o trasera">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>
+            <path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/>
+            <circle cx="12" cy="12" r="3"/>
+            <path d="m18 22-3-3 3-3"/>
+            <path d="m6 2 3 3-3 3"/>
+          </svg>
+          <span>Girar cámara</span>
+        </button>
+
+        <button class="control control-micro" id="btn-micro" type="button" aria-pressed="true" aria-label="Silenciar micrófono" title="Activar o silenciar micrófono">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+          <span id="micro-etiqueta">Escuchando</span>
+        </button>
+
+        <button class="control control-enviar" id="btn-enviar" type="button" hidden aria-label="Enviar consulta ahora" title="Enviar lo hablado ahora">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+          <span>Enviar ya</span>
+        </button>
+
+        <button class="control control-audio" id="btn-audio-manual" type="button" hidden>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <span>Oír respuesta</span>
+        </button>
+
+        <button class="control control-colgar" id="btn-colgar" type="button" aria-label="Colgar videollamada" title="Finalizar videollamada">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+            <line x1="23" y1="1" x2="1" y2="23"/>
+          </svg>
+          <span>Colgar</span>
+        </button>
+      </footer>
+    </div>
+
+    <dialog class="permisos" id="permisos" aria-labelledby="permisos-titulo" aria-describedby="permisos-mensaje">
+      <h1 id="permisos-titulo">Videollamada con Antonio Lobato</h1>
+      <p id="permisos-mensaje"></p>
+      <div class="permisos-acciones">
+        <button class="btn-primario" id="btn-reintentar" type="button">Volver a intentarlo</button>
+        <a class="btn-secundario" href="/">Volver a Enginex</a>
+      </div>
+    </dialog>
+  </main>
+
+  <script type="module" src="/static/videollamada.js"></script>
+</body>
+</html>
