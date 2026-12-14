@@ -65,3 +65,5 @@ certs-distribuido/
 
 # Log de muestra para probar el pipeline de scraping
 !config/elk/logstash/pruebas/*.log
+
+Web/.cache_fotos/

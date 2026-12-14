@@ -1,0 +1,71 @@
+# Configuración de Metricbeat 9.5.5 para Docker (métricas del host, contenedores y clúster ES).
+
+metricbeat.config.modules:
+  path: ${path.config}/modules.d/*.yml
+  reload.enabled: false
+
+metricbeat.modules:
+  - module: system
+    period: 10s
+    metricsets:
+      - cpu
+      - load
+      - memory
+      - network
+      - process
+      - process_summary
+      - filesystem
+      - fsstat
+      - diskio
+      - uptime
+    process.include_top_n:
+      by_cpu: 5
+      by_memory: 5
+    filesystem.ignore_types:
+      - nsfs
+      - tmpfs
+      - devtmpfs
+      - devpts
+      - proc
+      - sysfs
+      - cgroup
+      - cgroup2
+      - overlay
+
+  - module: docker
+    period: 10s
+    hosts: ["unix:///var/run/docker.sock"]
+    metricsets:
+      - container
+      - cpu
+      - diskio
+      - healthcheck
+      - info
+      - memory
+      - network
+
+  - module: elasticsearch
+    period: 10s
+    hosts:
+      - "http://first-node:9200"
+      - "http://second-node:9200"
+      - "http://third-node:9200"
+    metricsets:
+      - node_stats
+      - cluster_stats
+
+processors:
+  - add_host_metadata:
+      when.not.contains.tags: forwarded
+  - add_docker_metadata: ~
+
+setup.kibana:
+  host: "http://kibana:5601"
+
+output.elasticsearch:
+  hosts:
+    - "http://first-node:9200"
+    - "http://second-node:9200"
+    - "http://third-node:9200"
+  # Descomentar cuando xpack.security.enabled sea true:
+  # api_key: "${METRICBEAT_API_KEY}"

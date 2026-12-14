@@ -22,10 +22,10 @@ CLAVE_MODELO = """
 
 def conectar():
     return psycopg.connect(
-        host="127.0.0.1",
+        host=os.environ.get("ENGINEX_DB_HOST", "127.0.0.1"),
         port=os.environ.get("ENGINEX_DB_PORT", "55432"),
-        dbname="enginex_web",
-        user="enginex",
+        dbname=os.environ.get("ENGINEX_DB_NAME", "enginex_web"),
+        user=os.environ.get("ENGINEX_DB_USER", "enginex"),
         password=os.environ.get("ENGINEX_DB_PASSWORD", "enginex-local"),
         connect_timeout=3,
         row_factory=dict_row,

@@ -1,0 +1,7 @@
+- pipeline.id: enginex-documents
+  path.config: "/usr/share/logstash/pipeline/documents/*.conf"
+  pipeline.workers: 2
+
+- pipeline.id: enginex-scraping-logs
+  path.config: "/usr/share/logstash/pipeline/scraping-logs/*.conf"
+  pipeline.workers: 1
