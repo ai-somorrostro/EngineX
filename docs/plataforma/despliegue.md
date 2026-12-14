@@ -1,5 +1,9 @@
 # Despliegue de la plataforma
 
+> El Compose por defecto corresponde al entorno local. Para seguir las instrucciones de la plataforma con TLS, ejecuta desde la raiz:
+> `export COMPOSE_FILE=docker-compose.plataforma.yml COMPOSE_PROJECT_NAME=enginex-plataforma`.
+> La plataforma usa las variables de `.env.example` y un proyecto con volumenes propios. Usa los puertos en un entorno donde esten libres.
+
 Esta guía arranca Elasticsearch, Logstash y Kibana desde cero usando solo lo que
 hay en el repositorio. La versión distribuida en tres VMs se monta aparte:
 consulta [cluster.md](cluster.md) para la arquitectura y

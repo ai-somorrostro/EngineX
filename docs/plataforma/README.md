@@ -1,5 +1,9 @@
 # Plataforma de datos de EngineX
 
+> El Compose por defecto corresponde al entorno local. Para seguir las instrucciones de la plataforma con TLS, ejecuta desde la raiz:
+> `export COMPOSE_FILE=docker-compose.plataforma.yml COMPOSE_PROJECT_NAME=enginex-plataforma`.
+> La plataforma usa las variables de `.env.example` y un proyecto con volumenes propios. Usa los puertos en un entorno donde esten libres.
+
 Esta carpeta reúne la documentación de la parte de plataforma: Elasticsearch,
 Logstash, Kibana y Metricbeat. La aplicación (API, web, modelos) se documenta en
 el [README principal](../../README.md).

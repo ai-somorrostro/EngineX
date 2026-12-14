@@ -1,5 +1,9 @@
 # EngineX · Antonio Lobato
 
+> El Compose por defecto corresponde al entorno local. Para seguir las instrucciones de la plataforma con TLS, ejecuta desde la raiz:
+> `export COMPOSE_FILE=docker-compose.plataforma.yml COMPOSE_PROJECT_NAME=enginex-plataforma`.
+> La plataforma usa las variables de `.env.example` y un proyecto con volumenes propios. Usa los puertos en un entorno donde esten libres.
+
 EngineX combina un catálogo web de vehículos con **Antonio Lobato**, un
 asistente local para consultar manuales. Puedes preguntar en castellano,
 continuar la conversación, revisar la página citada e iniciar una videollamada
