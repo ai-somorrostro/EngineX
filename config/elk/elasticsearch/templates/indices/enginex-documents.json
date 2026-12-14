@@ -1,0 +1,35 @@
+{
+  "index_patterns": ["enginex-documents*"],
+  "priority": 300,
+  "composed_of": ["enginex-settings-comunes"],
+  "template": {
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "timestamp": { "type": "date" },
+        "id": { "type": "keyword" },
+        "document_id": { "type": "keyword" },
+        "title": {
+          "type": "text",
+          "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+        },
+        "source": { "type": "keyword" },
+        "subcarpeta": { "type": "keyword" },
+        "make": { "type": "keyword" },
+        "model": { "type": "keyword" },
+        "manual": { "type": "keyword" },
+        "year": { "type": "integer" },
+        "page": { "type": "integer" },
+        "row": { "type": "integer" },
+        "image_id": { "type": "keyword" },
+        "image_path": { "type": "keyword", "index": false },
+        "images": { "type": "keyword" },
+        "content": { "type": "text" }
+      }
+    }
+  },
+  "_meta": {
+    "descripcion": "Chunks enviados por Kafka y recibidos por Logstash. dynamic=false porque el input HTTP anade campos ECS que no forman parte del modelo."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "index": "enginex-manuales",
+  "body": {
+    "size": 5,
+    "_source": ["make", "model", "year", "page", "document_page"],
+    "query": {
+      "match_phrase": {
+        "text": {
+          "query": "tire pressure monitoring",
+          "slop": 3
+        }
+      }
+    },
+    "highlight": {
+      "fields": {
+        "text": {
+          "fragment_size": 140,
+          "number_of_fragments": 1
+        }
+      }
+    }
+  }
+}

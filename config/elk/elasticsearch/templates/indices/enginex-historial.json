@@ -1,0 +1,46 @@
+{
+  "index_patterns": ["enginex-historial-0*"],
+  "priority": 250,
+  "composed_of": ["enginex-settings-comunes"],
+  "template": {
+    "settings": {
+      "index.lifecycle.name": "enginex-historial-policy",
+      "index.lifecycle.rollover_alias": "enginex-historial"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "fecha": { "type": "date" },
+        "pregunta": {
+          "type": "text",
+          "fields": {
+            "keyword": { "type": "keyword", "ignore_above": 256 }
+          }
+        },
+        "respuesta": { "type": "text" },
+        "marca": { "type": "keyword" },
+        "modelo": { "type": "keyword" },
+        "anio": { "type": "integer" },
+        "agente": { "type": "boolean" },
+        "estado": { "type": "keyword" },
+        "manual_url": { "type": "keyword" },
+        "tiempo_respuesta_ms": { "type": "integer" },
+        "fuentes": {
+          "type": "nested",
+          "properties": {
+            "manual": { "type": "keyword" },
+            "pagina": { "type": "integer" },
+            "url": { "type": "keyword" },
+            "fragmento": { "type": "text" },
+            "puntuacion": { "type": "float" },
+            "imagenes": { "type": "keyword" }
+          }
+        },
+        "traza": { "type": "object", "enabled": true }
+      }
+    }
+  },
+  "_meta": {
+    "descripcion": "Historial de preguntas individuales. El patron enginex-historial-0* evita capturar enginex-historial-chats."
+  }
+}

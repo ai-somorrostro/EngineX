@@ -1,0 +1,20 @@
+{
+  "cluster": ["monitor"],
+  "indices": [
+    {
+      "names": [
+        "enginex-catalogo*",
+        "enginex-scraping-logs*",
+        "enginex-scraping-errores*",
+        "enginex-documents*"
+      ],
+      "privileges": [
+        "auto_configure",
+        "create_doc",
+        "create_index",
+        "index",
+        "view_index_metadata"
+      ]
+    }
+  ]
+}

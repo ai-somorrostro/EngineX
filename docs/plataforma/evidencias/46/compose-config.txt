@@ -1,0 +1,10 @@
+Perfil distribuido de Docker Compose
+Fecha UTC: 2026-12-14T07:38:07Z
+
+Servicios nuevos del perfil (los locales siguen definidos pero no se
+arrancan si se piden solo estos dos):
+  kibana-distribuido
+  logstash-distribuido
+
+Validación de sintaxis:
+  docker compose --profile distribuido config -q -> OK
