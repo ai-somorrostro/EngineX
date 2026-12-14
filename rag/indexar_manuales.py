@@ -12,7 +12,7 @@ from prefect.cache_policies import NO_CACHE
 from prefect.futures import as_completed
 from prefect.task_runners import ThreadPoolTaskRunner
 
-from embeddings.embedder import liberar_embedder, obtener_embedder
+from modelos_embeding.embedder import liberar_embedder, obtener_embedder
 from rag.elastic import peticion, url_elasticsearch
 from rag.loader import image_folder
 
