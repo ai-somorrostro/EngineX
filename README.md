@@ -97,7 +97,7 @@ el motor que corresponda a tu copia antes de arrancar la API.
 Desde la raíz, para arrancar los servicios que no dependen de ngrok:
 
 ```sh
-docker compose up -d postgres kafka prefect first-node second-node third-node kibana logstash
+docker compose up -d postgres kafka prefect first-node second-node third-node kibana logstash metricbeat
 docker compose ps
 curl "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=60s"
 ```
