@@ -1,0 +1,6 @@
+OK  EngineX - Catálogo                enginex-catalogo*        actualizado (56d07f6f-ea79-4981-8a61-87c2e535f060)
+OK  EngineX - Logs de scraping         enginex-scraping-logs-*  actualizado (88b82ab7-a119-48fc-ad88-fd9baa1885ef)
+OK  EngineX - Errores de scraping      enginex-scraping-errores-* actualizado (173c076f-120b-48e7-8b61-3763f2242227)
+OK  EngineX - Historial de preguntas   enginex-historial*       actualizado (d9e8ff78-d228-441b-ae8c-52ad76e72877)
+OK  EngineX - Conversaciones           enginex-historial-chats* actualizado (a26c31e2-e568-420e-9c43-12cd697d0edd)
+OK  EngineX - Métricas                metricbeat-*             actualizado (1d623218-c6d0-46ee-9b65-5d98910ac950)
