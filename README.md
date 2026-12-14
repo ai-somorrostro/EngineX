@@ -372,7 +372,9 @@ carga y las evidencias de ejecución están en
 - [los dashboards de Kibana](docs/plataforma/kibana.md) y
   [las alertas](docs/plataforma/alertas.md);
 - [Metricbeat](docs/plataforma/metricbeat.md) y el
-  [informe de alta disponibilidad](docs/plataforma/ha-report.md).
+  [informe de alta disponibilidad](docs/plataforma/ha-report.md);
+- [el clúster distribuido de tres VMs](docs/plataforma/cluster.md) y su
+  [guía de instalación](docs/plataforma/cluster-instalacion.md).
 
 ## Modelos y resultados
 

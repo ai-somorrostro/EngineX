@@ -1,9 +1,10 @@
 # Despliegue de la plataforma
 
 Esta guía arranca Elasticsearch, Logstash y Kibana desde cero usando solo lo que
-hay en el repositorio. La versión distribuida en tres VMs está pendiente del
-paso 7 (`feature/46-cluster-distribuido`) y se documentará en
-`docs/plataforma/cluster.md`.
+hay en el repositorio. La versión distribuida en tres VMs se monta aparte:
+consulta [cluster.md](cluster.md) para la arquitectura y
+[cluster-instalacion.md](cluster-instalacion.md) para instalar cada nodo y
+arrancar el perfil `distribuido` de Kibana y Logstash.
 
 ## Requisitos
 

@@ -20,6 +20,7 @@ el [README principal](../../README.md).
 | Dashboards exportados (`.ndjson`) | `config/elk/kibana/saved_objects/enginex-dashboards.ndjson` | [kibana.md](kibana.md) |
 | Reglas y conector de alertas | `scripts/plataforma/crear_alertas.sh` | [alertas.md](alertas.md) |
 | Metricbeat y sus módulos | `config/elk/metricbeat/` | [metricbeat.md](metricbeat.md) |
+| Clúster distribuido de tres VMs | `config/elk/elasticsearch/distribuido/`, perfil `distribuido` de `docker-compose.yml` | [cluster.md](cluster.md) |
 | Prueba de alta disponibilidad | `scripts/plataforma/ha/estado.sh` | [ha.md](ha.md) |
 | Informe de redundancia | `docs/plataforma/ha-report.md` | [ha-report.md](ha-report.md) |
 | Evidencias de ejecución | `docs/plataforma/evidencias/` | — |
@@ -39,6 +40,8 @@ el [README principal](../../README.md).
 | [kibana.md](kibana.md) | Data views, dashboards y exportación. |
 | [alertas.md](alertas.md) | Reglas, conector y prueba de CPU. |
 | [metricbeat.md](metricbeat.md) | Métricas de sistema, Elasticsearch, Kibana y Logstash. |
+| [cluster.md](cluster.md) | Arquitectura de las tres VMs, red y quórum. |
+| [cluster-instalacion.md](cluster-instalacion.md) | Instalar Elasticsearch y el perfil distribuido en cada VM. |
 | [ha.md](ha.md) | Procedimiento de caída de un nodo. |
 | [ha-report.md](ha-report.md) | Resultados y limitaciones de la prueba. |
 
@@ -62,13 +65,16 @@ Todos los scripts cargan `.env` si existe y aceptan `ES_URL` y `KIBANA_URL`.
 | `scripts/plataforma/exportar_kibana.sh` | Exporta los objetos de Kibana a NDJSON. |
 | `scripts/plataforma/crear_alertas.sh` | Crea el conector y las reglas de alerta. |
 | `scripts/plataforma/ha/estado.sh` | Captura el estado del clúster para la prueba de HA. |
+| `scripts/plataforma/cluster/generar_certificados.sh` | Genera la CA y los certificados con las IPs de las VMs. |
+| `scripts/plataforma/cluster/comprobar_conectividad.sh` | Comprueba 9200/9300 en las tres VMs. |
 
 ## Estado y límites conocidos
 
 - La seguridad está implementada en la configuración pero el stack local sigue
   con ella desactivada; por eso las API keys y las alertas están bloqueadas
   hasta activarla (`docs/plataforma/evidencias/42/` y `evidencias/48/`).
-- La versión distribuida en tres VMs depende de la decisión del profesor
-  (paso 7, `feature/46-cluster-distribuido`).
+- La configuración del clúster distribuido está en [cluster.md](cluster.md) y
+  [cluster-instalacion.md](cluster-instalacion.md); falta ejecutar la
+  instalación en las tres VMs y capturar las evidencias reales.
 - Las capturas de Kibana y la alerta de CPU disparada necesitan navegador y las
   VMs; no se han fabricado.
