@@ -33,6 +33,54 @@ services:
     volumes:
       - prefect_data:/root/.prefect
 
+  create-certs:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
+    user: root
+    volumes:
+      - certs:/usr/share/elasticsearch/config/certs
+      - ./config/elk/elasticsearch/instances.yml:/usr/share/elasticsearch/config/instances.yml:ro
+    command: >
+      bash -c '
+      set -e;
+      if [ ! -f config/certs/ca/ca.crt ]; then
+        echo "Generando CA";
+        bin/elasticsearch-certutil ca --silent --pem --out config/certs/ca.zip;
+        cd config/certs && unzip -q ca.zip && cd ../..;
+      fi;
+      if [ ! -f config/certs/first-node/first-node.crt ]; then
+        echo "Generando certificados de los nodos";
+        bin/elasticsearch-certutil cert --silent --pem --in config/instances.yml --out config/certs/certs.zip --ca-cert config/certs/ca/ca.crt --ca-key config/certs/ca/ca.key;
+        cd config/certs && unzip -q certs.zip && cd ../..;
+      fi;
+      chown -R 1000:0 config/certs;
+      echo "Certificados listos.";
+      '
+
+  setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
+    user: root
+    depends_on:
+      create-certs:
+        condition: service_completed_successfully
+      first-node:
+        condition: service_healthy
+      second-node:
+        condition: service_healthy
+      third-node:
+        condition: service_healthy
+    volumes:
+      - certs:/usr/share/elasticsearch/config/certs:ro
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      KIBANA_PASSWORD: ${KIBANA_PASSWORD}
+    command: >
+      bash -c '
+      set -e;
+      echo "Asignando contraseña a kibana_system...";
+      curl -s -X POST --cacert config/certs/ca/ca.crt -u "elastic:$${ELASTIC_PASSWORD}" -H "Content-Type: application/json" https://first-node:9200/_security/user/kibana_system/_password -d "{\"password\":\"$${KIBANA_PASSWORD}\"}";
+      echo "Listo.";
+      '
+
   first-node:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
     environment:
@@ -41,12 +89,32 @@ services:
       cluster.name: enginex
       discovery.seed_hosts: first-node,second-node,third-node
       cluster.initial_master_nodes: first-node,second-node,third-node
-      xpack.security.enabled: "false"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      xpack.security.enabled: "true"
+      xpack.security.transport.ssl.enabled: "true"
+      xpack.security.transport.ssl.verification_mode: certificate
+      xpack.security.transport.ssl.key: certs/first-node/first-node.key
+      xpack.security.transport.ssl.certificate: certs/first-node/first-node.crt
+      xpack.security.transport.ssl.certificate_authorities: certs/ca/ca.crt
+      xpack.security.http.ssl.enabled: "true"
+      xpack.security.http.ssl.key: certs/first-node/first-node.key
+      xpack.security.http.ssl.certificate: certs/first-node/first-node.crt
+      xpack.security.http.ssl.certificate_authorities: certs/ca/ca.crt
       ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9200:9200"
     volumes:
       - elasticsearch9_first_data:/usr/share/elasticsearch/data
+      - certs:/usr/share/elasticsearch/config/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s --cacert config/certs/ca/ca.crt -u elastic:$${ELASTIC_PASSWORD} https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    depends_on:
+      create-certs:
+        condition: service_completed_successfully
 
   second-node:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
@@ -56,12 +124,32 @@ services:
       cluster.name: enginex
       discovery.seed_hosts: first-node,second-node,third-node
       cluster.initial_master_nodes: first-node,second-node,third-node
-      xpack.security.enabled: "false"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      xpack.security.enabled: "true"
+      xpack.security.transport.ssl.enabled: "true"
+      xpack.security.transport.ssl.verification_mode: certificate
+      xpack.security.transport.ssl.key: certs/second-node/second-node.key
+      xpack.security.transport.ssl.certificate: certs/second-node/second-node.crt
+      xpack.security.transport.ssl.certificate_authorities: certs/ca/ca.crt
+      xpack.security.http.ssl.enabled: "true"
+      xpack.security.http.ssl.key: certs/second-node/second-node.key
+      xpack.security.http.ssl.certificate: certs/second-node/second-node.crt
+      xpack.security.http.ssl.certificate_authorities: certs/ca/ca.crt
       ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9201:9200"
     volumes:
       - elasticsearch9_second_data:/usr/share/elasticsearch/data
+      - certs:/usr/share/elasticsearch/config/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s --cacert config/certs/ca/ca.crt -u elastic:$${ELASTIC_PASSWORD} https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    depends_on:
+      create-certs:
+        condition: service_completed_successfully
 
   third-node:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
@@ -71,41 +159,122 @@ services:
       cluster.name: enginex
       discovery.seed_hosts: first-node,second-node,third-node
       cluster.initial_master_nodes: first-node,second-node,third-node
-      xpack.security.enabled: "false"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      xpack.security.enabled: "true"
+      xpack.security.transport.ssl.enabled: "true"
+      xpack.security.transport.ssl.verification_mode: certificate
+      xpack.security.transport.ssl.key: certs/third-node/third-node.key
+      xpack.security.transport.ssl.certificate: certs/third-node/third-node.crt
+      xpack.security.transport.ssl.certificate_authorities: certs/ca/ca.crt
+      xpack.security.http.ssl.enabled: "true"
+      xpack.security.http.ssl.key: certs/third-node/third-node.key
+      xpack.security.http.ssl.certificate: certs/third-node/third-node.crt
+      xpack.security.http.ssl.certificate_authorities: certs/ca/ca.crt
       ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9202:9200"
     volumes:
       - elasticsearch9_third_data:/usr/share/elasticsearch/data
+      - certs:/usr/share/elasticsearch/config/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s --cacert config/certs/ca/ca.crt -u elastic:$${ELASTIC_PASSWORD} https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    depends_on:
+      create-certs:
+        condition: service_completed_successfully
 
   kibana:
     image: docker.elastic.co/kibana/kibana:9.5.5
     ports:
       - "127.0.0.1:5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: https://first-node:9200,https://second-node:9200,https://third-node:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD}
+      ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES: /usr/share/kibana/config/certs/ca/ca.crt
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${XPACK_REPORTING_ENCRYPTIONKEY}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${XPACK_SECURITY_ENCRYPTIONKEY}
     volumes:
       - ./config/elk/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+      - certs:/usr/share/kibana/config/certs:ro
     depends_on:
-      - first-node
-      - second-node
-      - third-node
+      setup:
+        condition: service_completed_successfully
 
   logstash:
     image: docker.elastic.co/logstash/logstash:9.5.5
-    command: ["logstash", "-f", "/usr/share/logstash/pipeline"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPIC_DOCUMENTOS: enginex.documents
+      LOGSTASH_API_KEY: ${LOGSTASH_API_KEY}
       LS_JAVA_OPTS: -Xms512m -Xmx512m
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:9600:9600"
     volumes:
       - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
-      - ./config/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./config/elk/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - ./config/elk/logstash/pipelines:/usr/share/logstash/pipeline:ro
+      - ./data/logs/scraper:/var/log/enginex/scraper:ro
+      - ./data/csv:/usr/share/logstash/catalogo:ro
+      - certs:/usr/share/logstash/config/certs:ro
+      - logstash_data:/usr/share/logstash/data
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_started
+
+  # Perfil distribuido: Kibana en Docker en el portátil, apuntando a las tres
+  # VMs. No arrancar a la vez que el kibana local (comparten el puerto 5601).
+  kibana-distribuido:
+    profiles: ["distribuido"]
+    image: docker.elastic.co/kibana/kibana:9.5.5
+    ports:
+      - "127.0.0.1:5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: ${ES_HOSTS}
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD}
+      ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES: /usr/share/kibana/config/certs/ca/ca.crt
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${XPACK_REPORTING_ENCRYPTIONKEY}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${XPACK_SECURITY_ENCRYPTIONKEY}
+    volumes:
+      - ./config/elk/kibana/kibana-distribuido.yml:/usr/share/kibana/config/kibana.yml:ro
+      - ./certs-distribuido:/usr/share/kibana/config/certs:ro
+
+  # Perfil distribuido: Logstash en Docker, escribiendo en las tres VMs.
+  # Comparte el Kafka local para el pipeline de documentos. No arrancar a la
+  # vez que el logstash local (comparten 8080 y 9600).
+  logstash-distribuido:
+    profiles: ["distribuido"]
+    image: docker.elastic.co/logstash/logstash:9.5.5
+    environment:
+      NODE1_IP: ${NODE1_IP}
+      NODE2_IP: ${NODE2_IP}
+      NODE3_IP: ${NODE3_IP}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
+      KAFKA_TOPIC_DOCUMENTOS: ${KAFKA_TOPIC_DOCUMENTOS:-enginex.documents}
+      LOGSTASH_API_KEY: ${LOGSTASH_API_KEY}
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9600:9600"
+    volumes:
+      - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./config/elk/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - ./config/elk/logstash/pipelines:/usr/share/logstash/pipeline:ro
+      - ./data/logs/scraper:/var/log/enginex/scraper:ro
+      - ./data/csv:/usr/share/logstash/catalogo:ro
+      - ./certs-distribuido:/usr/share/logstash/config/certs:ro
+      - logstash_data:/usr/share/logstash/data
     depends_on:
       - kafka
-      - first-node
-      - second-node
-      - third-node
 
   ngrok:
     image: ngrok/ngrok:latest
@@ -121,6 +290,8 @@ volumes:
   postgres_data:
   kafka_data:
   prefect_data:
+  certs:
+  logstash_data:
   # Volúmenes del clúster 9.5.5. Los del antiguo 8.17
   # (enginex_elasticsearch_*_data) se conservan como respaldo, pero ya no
   # están declarados aquí para evitar reutilizarlos por error.

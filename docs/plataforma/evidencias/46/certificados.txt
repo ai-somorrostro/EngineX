@@ -1,0 +1,23 @@
+Generando CA y certificados para 10.0.0.11, 10.0.0.12 y 10.0.0.13...
+CA nueva
+Certificados de los tres nodos
+
+Certificados generados en /home/g6/EngineX-plataforma/certs-distribuido
+== node-1 ==
+subject=CN = node-1
+X509v3 Subject Alternative Name: 
+    IP Address:10.0.0.11, DNS:node-1, DNS:localhost
+== node-2 ==
+subject=CN = node-2
+X509v3 Subject Alternative Name: 
+    IP Address:10.0.0.12, DNS:node-2, DNS:localhost
+== node-3 ==
+subject=CN = node-3
+X509v3 Subject Alternative Name: 
+    DNS:node-3, IP Address:10.0.0.13, DNS:localhost
+
+Copia cada carpeta a su VM y la CA a las tres, dentro de
+$ES_HOME/config/certs/. Consulta docs/plataforma/cluster-instalacion.md.
+
+Para Kibana, añade a .env la lista de hosts:
+ES_HOSTS=https://10.0.0.11:9200,https://10.0.0.12:9200,https://10.0.0.13:9200
