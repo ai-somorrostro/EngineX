@@ -1,5 +1,6 @@
 """Carga mazda-catalogo.csv en PostgreSQL con las rutas de sus archivos."""
 
+import argparse
 import csv
 from pathlib import Path
 
@@ -78,11 +79,8 @@ def preparar_fila(fila):
     return pdf, codigo, marca, modelo, anio, anio_hasta, imagenes, combustible, busqueda, Jsonb(fila)
 
 
-def importar():
-    filas = list(leer_filas())
-    if not filas:
-        raise SystemExit(f"No hay fichas en {CSV}")
-    with conectar() as conexion, conexion.cursor() as cursor:
+def importar(si_vacio=False):
+    with conectar() as conexion, conexion.transaction(), conexion.cursor() as cursor:
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS catalogo (
                 ruta_pdf TEXT NOT NULL,
@@ -98,6 +96,15 @@ def importar():
                 PRIMARY KEY (ruta_pdf, codigo)
             );
         """)
+        if si_vacio:
+            cursor.execute("SELECT 1 FROM catalogo LIMIT 1")
+            if cursor.fetchone() is not None:
+                print("Catálogo ya poblado; se omite la reimportación.")
+                return
+
+        filas = list(leer_filas())
+        if not filas:
+            raise SystemExit(f"No hay fichas en {CSV}")
         cursor.execute("TRUNCATE catalogo")
         cursor.executemany("INSERT INTO catalogo VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", filas)
 
@@ -106,4 +113,11 @@ def importar():
 
 
 if __name__ == "__main__":
-    importar()
+    parser = argparse.ArgumentParser(description="Importa el catálogo Mazda a PostgreSQL.")
+    parser.add_argument(
+        "--si-vacio",
+        action="store_true",
+        help="Solo importa si la tabla catalogo está vacía o no existe.",
+    )
+    args = parser.parse_args()
+    importar(si_vacio=args.si_vacio)

@@ -1,2 +1,4 @@
 Flask>=3,<4
-psycopg[binary]>=3.2,<4
+gunicorn>=22,<24
+Pillow>=10,<12
+psycopg[binary,pool]>=3.2,<4

@@ -9,4 +9,4 @@ COPY Web/ ./
 
 EXPOSE 8085
 
-CMD ["python", "-m", "flask", "--app", "app", "run", "--host", "0.0.0.0", "--port", "8085"]
+CMD ["sh", "-c", "python importar_datos.py --si-vacio && exec gunicorn --bind 0.0.0.0:8085 --workers 2 --threads 4 --timeout 200 app:app"]
