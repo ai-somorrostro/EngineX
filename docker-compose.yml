@@ -2,9 +2,9 @@ services:
   postgres:
     image: postgres:16
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -45,6 +45,12 @@ services:
       ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
     volumes:
       - elasticsearch9_first_data:/usr/share/elasticsearch/data
 
@@ -60,6 +66,12 @@ services:
       ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9201:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
     volumes:
       - elasticsearch9_second_data:/usr/share/elasticsearch/data
 
@@ -75,6 +87,12 @@ services:
       ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9202:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
     volumes:
       - elasticsearch9_third_data:/usr/share/elasticsearch/data
 
@@ -125,6 +143,22 @@ services:
       - third-node
       - kibana
 
+  postgres-web:
+    image: postgres:16
+    ports:
+      - "127.0.0.1:55432:5432"
+    environment:
+      POSTGRES_DB: ${ENGINEX_DB_NAME:-enginex_web}
+      POSTGRES_USER: ${ENGINEX_DB_USER:-enginex}
+      POSTGRES_PASSWORD: ${ENGINEX_DB_PASSWORD:-enginex-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ENGINEX_DB_USER:-enginex} -d ${ENGINEX_DB_NAME:-enginex_web}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_web_data:/var/lib/postgresql/data
+
   api:
     build:
       context: .
@@ -144,9 +178,12 @@ services:
       - ./data:/app/data:ro
       - ./modelos:/app/modelos:ro
     depends_on:
-      - first-node
-      - second-node
-      - third-node
+      first-node:
+        condition: service_healthy
+      second-node:
+        condition: service_healthy
+      third-node:
+        condition: service_healthy
 
   web:
     build:
@@ -157,17 +194,19 @@ services:
     environment:
       ENGINEX_CHAT_API_URL: http://api:8000
       ENGINEX_DATA_DIR: /app/data
-      ENGINEX_DB_HOST: ${ENGINEX_DB_HOST:-host.docker.internal}
-      ENGINEX_DB_PORT: ${ENGINEX_DB_PORT:-55432}
+      ENGINEX_DB_HOST: postgres-web
+      ENGINEX_DB_PORT: 5432
       ENGINEX_DB_NAME: ${ENGINEX_DB_NAME:-enginex_web}
       ENGINEX_DB_USER: ${ENGINEX_DB_USER:-enginex}
       ENGINEX_DB_PASSWORD: ${ENGINEX_DB_PASSWORD:-enginex-local}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - ./data:/app/data:ro
+      - web_cache_fotos:/app/Web/.cache_fotos
     depends_on:
-      - api
+      postgres-web:
+        condition: service_healthy
+      api:
+        condition: service_started
 
   ngrok:
     image: ngrok/ngrok:latest
@@ -175,12 +214,14 @@ services:
     command:
       - "http"
       - "8085"
-      - "--url=impairable-margaret-unsurrounded.ngrok-free.dev"
+      - "--url=${NGROK_URL:-impairable-margaret-unsurrounded.ngrok-free.dev}"
     environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
 
 volumes:
   postgres_data:
+  postgres_web_data:
+  web_cache_fotos:
   kafka_data:
   prefect_data:
   logstash_data:
