@@ -1,9 +1,11 @@
+import atexit
 import os
+import threading
 import unicodedata
 from pathlib import Path
 
-import psycopg
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 
 
 WEB = Path(__file__).resolve().parent
@@ -20,16 +22,35 @@ CLAVE_MODELO = """
 """
 
 
+_pool = None
+_pool_lock = threading.Lock()
+
+
+def _obtener_pool():
+    global _pool
+    if _pool is None:
+        with _pool_lock:
+            if _pool is None:
+                _pool = ConnectionPool(
+                    kwargs={
+                        "host": os.environ.get("ENGINEX_DB_HOST", "127.0.0.1"),
+                        "port": int(os.environ.get("ENGINEX_DB_PORT", "55432")),
+                        "dbname": os.environ.get("ENGINEX_DB_NAME", "enginex_web"),
+                        "user": os.environ.get("ENGINEX_DB_USER", "enginex"),
+                        "password": os.environ.get("ENGINEX_DB_PASSWORD", "enginex-local"),
+                        "connect_timeout": 3,
+                        "row_factory": dict_row,
+                    },
+                    min_size=1,
+                    max_size=10,
+                    open=True,
+                )
+                atexit.register(_pool.close)
+    return _pool
+
+
 def conectar():
-    return psycopg.connect(
-        host=os.environ.get("ENGINEX_DB_HOST", "127.0.0.1"),
-        port=os.environ.get("ENGINEX_DB_PORT", "55432"),
-        dbname=os.environ.get("ENGINEX_DB_NAME", "enginex_web"),
-        user=os.environ.get("ENGINEX_DB_USER", "enginex"),
-        password=os.environ.get("ENGINEX_DB_PASSWORD", "enginex-local"),
-        connect_timeout=3,
-        row_factory=dict_row,
-    )
+    return _obtener_pool().connection()
 
 
 def texto_busqueda(texto):

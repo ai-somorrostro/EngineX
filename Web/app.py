@@ -181,7 +181,10 @@ def detalle(ruta):
     por_anio = agrupar_por_anio(fichas)
     edicion = coche["anio"]
     if "edicion" in request.args:
-        edicion = request.args.get("edicion", type=int)
+        try:
+            edicion = int(request.args["edicion"])
+        except ValueError:
+            abort(422)
         if edicion not in por_anio:
             abort(404)
     elif coche in por_anio.get(filtros["anio"], []):
@@ -214,7 +217,7 @@ def archivo_local(carpeta, ruta, extension):
 
 
 def reenviar_chat(ruta, timeout=90):
-    consulta = f"?{request.query_string.decode()}" if request.query_string else ""
+    consulta = f"?{request.query_string.decode('utf-8', errors='replace')}" if request.query_string else ""
     destino = f"{CHAT_API}/{ruta.lstrip('/')}{consulta}"
     cabeceras = {}
     for nombre in ("Content-Type", "X-Chat-Session"):
