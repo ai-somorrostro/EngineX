@@ -1,0 +1,38 @@
+=== TRANSFORMACION POLARS EN ENGINEX (rag/loader.py + rag/kafka_to_postgres.py) ===
+
+1) Limpieza previa de CSV con Polars (rag/loader.py -> csv_sections):
+   Entrada: data/csv/mazda-catalogo.csv (395 filas, 16 columnas)
+   Filas utiles tras normalizar cabeceras, nulos ('NA','N/A','null','None') y deduplicar: 394
+   Ejemplo de seccion limpia (fila 1):
+     make: MAZDA
+     model: MAZDA CX-5
+     yearFrom: 2027
+     yearTo: 2027
+     codigo_modelo: 27CX5
+     es_ev: false
+     bodyType: SUV
+     categoria: Crossover SUV
+     enginePowerBhp: 187
+     engineFuelType: Gasoline
+     gearboxType: 6-speed automatic transmission
+     drivetrain: AllWheelDriveConfiguration
+     seats: 5
+     engineDisplacement: 2.5 L
+     ruta_pdf: data/docs/mazda/2026-cx-5-owners-manual.pdf
+     ruta_imagenes: data/images/mazda/cx-5
+
+2) Limpieza en streaming con Polars (rag/kafka_to_postgres.py -> limpiar_datos):
+   Mensajes JSON recibidos de ejemplo (4 documentos reales): 8251
+   - Tabla documentos (4 filas):
+     ('csv/mazda-catalogo.csv', 'mazda-catalogo', 'csv_datos', 'sin-marca', None)
+     ('docs/audi/2026-audi-a3-owners-manual.pdf', '2026-audi-a3-owners-manual', 'manual_pdf', 'audi', 2026)
+     ('docs/mazda/2022_cx-3_manual_en_optimized.pdf', '2022_cx-3_manual_en_optimized', 'manual_pdf', 'mazda', 2022)
+     ('docs/mazda/2026-cx-30-owners-manual.pdf', '2026-cx-30-owners-manual', 'manual_pdf', 'mazda', 2026)
+   - Tabla fragmentos (4628 filas, primeras 3):
+     ('csv/mazda-catalogo.csv#r1-1', 'csv/mazda-catalogo.csv', page=None, row=1, content='make: MAZDA model: MAZDA CX-5 yearFrom: 2027 yearTo: 2027 codigo_modelo: 27CX5 es_ev: fals'...)
+     ('csv/mazda-catalogo.csv#r10-1', 'csv/mazda-catalogo.csv', page=None, row=10, content='make: MAZDA model: MAZDA CX-50 yearFrom: 2026 yearTo: 2026 codigo_modelo: 26C50 es_ev: fal'...)
+     ('csv/mazda-catalogo.csv#r100-1', 'csv/mazda-catalogo.csv', page=None, row=100, content='make: MAZDA model: Mazda CX-9 yearFrom: 2017 yearTo: 2017 codigo_modelo: 17CX9 es_ev: fals'...)
+   - Tabla imagenes (3623 filas, primeras 3):
+     ('docs/audi/2026-audi-a3-owners-manual.pdf#p1-img-7dc33840b76e376e58c085fd71bcd6a30c765d142ca75307f3c543b6a3f42fc6-1', 'docs/audi/2026-audi-a3-owners-manual.pdf', 1, '7dc33840b76e376e58c085fd71bcd6a30c765d142ca75307f3c543b6a3f42fc6', '../../images/audi/a3/imagen-7dc33840b76e376e58c0.png')
+     ('docs/audi/2026-audi-a3-owners-manual.pdf#p1-img-7df8ad5dd19ba1b0631df729b0996be2343ed0918562e1d381f2261c5d8e77f4-1', 'docs/audi/2026-audi-a3-owners-manual.pdf', 1, '7df8ad5dd19ba1b0631df729b0996be2343ed0918562e1d381f2261c5d8e77f4', '../../images/audi/a3/imagen-7df8ad5dd19ba1b0631d.png')
+     ('docs/audi/2026-audi-a3-owners-manual.pdf#p1-img-9ce0a80fa4d336f120c77c084f224460969ba85ae8e47eb19f95c9bd6a90b8e2-1', 'docs/audi/2026-audi-a3-owners-manual.pdf', 1, '9ce0a80fa4d336f120c77c084f224460969ba85ae8e47eb19f95c9bd6a90b8e2', '../../images/audi/a3/imagen-9ce0a80fa4d336f120c7.png')

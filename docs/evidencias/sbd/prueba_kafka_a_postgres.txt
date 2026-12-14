@@ -1,0 +1,36 @@
+=== PRUEBA DE INGESTA KAFKA -> POLARS -> POSTGRESQL 16 (EN LOCAL SIN DOCKER) ===
+Nota: Esta prueba aplica exactamente rag/sql/schema.sql y la transformacion de rag/kafka_to_postgres.py
+sobre payloads JSON equivalentes a los del topic 'rag-chunks' en PostgreSQL 16.15 local.
+
+1. Carga completada: documentos=4, fragmentos=4628, imagenes=3623
+2. Prueba de idempotencia (reentrega de 'docs/mazda/2022_cx-3_manual_en_optimized.pdf#p444-2' con ON CONFLICT DO NOTHING): rowcount=0 (0 duplicados)
+
+3. Resultado consulta 1 (totales por marca y anio):
+   ('audi', 2026, 1, 1529, 1216)
+   ('mazda', 2026, 1, 1305, 2377)
+   ('mazda', 2022, 1, 1400, 30)
+   ('sin-marca', None, 1, 394, 0)
+
+4. Resultado consulta 2 (Mazda 2022 + 'jack', top 5):
+   ('mazda', 2022, 294, 'system, the SD card (Mazda genuine) with stored map data is inserted into the SD card slot and used. Type A Auxiliary jack/USB port Type B U')
+   ('mazda', 2022, 294, "AUX/USB mode Audio can be heard from the vehicle's speakers by connecting a commercially-available portable audio unit to the auxiliary jack")
+   ('mazda', 2022, 295, 'NOTE \uf0b7 This mode may not be usable depending on the portable audio device to be connected. \uf0b7 Before using the auxiliary jack/USB port, refer')
+   ('mazda', 2022, 295, 'USB port, remove the cover. 2. Connect the device plug/connector cable to the auxiliary jack/USB port. WARNING Do not allow the connection p')
+   ('mazda', 2022, 295, '\uf0b7 When connecting a device to the auxiliary jack or USB port, noise may occur depending on the connected device. If the device is connected ')
+
+5. Resultado consulta 3 (pagina 444 de 2022_cx-3_manual_en_optimized.pdf):
+   (444, 'gradually by rotating the screw with your hand until the jack head is inserted into the jack-up position. Tire blocks Jacking position If Tr', '../../images/mazda/cx-3/imagen-873423729e351ef77ab5.png')
+   (444, 'Damage could occur during installation if the wheel cover is not properly aligned. 2. Loosen the lug nuts by turning them counterclockwise o', '../../images/mazda/cx-3/imagen-873423729e351ef77ab5.png')
+
+6. EXPLAIN ANALYZE consulta 3 (uso de indices compuestos):
+   Nested Loop Left Join  (cost=4.58..20.27 rows=2 width=91) (actual time=0.013..0.015 rows=2 loops=1)
+     ->  Bitmap Heap Scan on fragmentos f  (cost=4.30..11.94 rows=2 width=673) (actual time=0.006..0.007 rows=2 loops=1)
+           Recheck Cond: ((document_id = 'docs/mazda/2022_cx-3_manual_en_optimized.pdf'::text) AND (pagina = 444))
+           Heap Blocks: exact=2
+           ->  Bitmap Index Scan on idx_fragmentos_doc_pagina  (cost=0.00..4.30 rows=2 width=0) (actual time=0.004..0.004 rows=2 loops=1)
+                 Index Cond: ((document_id = 'docs/mazda/2022_cx-3_manual_en_optimized.pdf'::text) AND (pagina = 444))
+     ->  Materialize  (cost=0.28..8.30 rows=1 width=99) (actual time=0.003..0.003 rows=1 loops=2)
+           ->  Index Scan using idx_imagenes_doc_pagina on imagenes i  (cost=0.28..8.30 rows=1 width=99) (actual time=0.003..0.003 rows=1 loops=1)
+                 Index Cond: ((document_id = 'docs/mazda/2022_cx-3_manual_en_optimized.pdf'::text) AND (pagina = 444))
+   Planning Time: 0.053 ms
+   Execution Time: 0.030 ms

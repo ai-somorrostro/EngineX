@@ -1,0 +1,40 @@
+{
+  "nota": "Muestra real generada desde los archivos procesados en data/markdown/ mediante el pipeline de Polars y esquema PostgreSQL.",
+  "mensaje_kafka_rag_chunks_ejemplo": {
+    "id": "docs/mazda/2022_cx-3_manual_en_optimized.pdf#p444-2",
+    "document_id": "docs/mazda/2022_cx-3_manual_en_optimized.pdf",
+    "title": "2022_cx-3_manual_en_optimized",
+    "source": "manual_pdf",
+    "page": 444,
+    "content": "gradually by rotating the screw with\nyour hand until the jack head is\ninserted into the jack-up position.\n \nTire blocks\nJacking position\nIf Trouble Arises\nFlat Tire\n7-10\nCX-3_8KJ2-EA-21H_Edition3_old 2021-11-2 15:28:51",
+    "subcarpeta": "mazda"
+  },
+  "registro_postgresql_documentos": {
+    "document_id": "docs/mazda/2022_cx-3_manual_en_optimized.pdf",
+    "title": "2022_cx-3_manual_en_optimized",
+    "source": "manual_pdf",
+    "marca": "mazda",
+    "anio": 2022
+  },
+  "registro_postgresql_fragmentos_pdf": {
+    "id": "docs/mazda/2022_cx-3_manual_en_optimized.pdf#p444-2",
+    "document_id": "docs/mazda/2022_cx-3_manual_en_optimized.pdf",
+    "page": 444,
+    "row": null,
+    "content": "gradually by rotating the screw with your hand until the jack head is inserted into the jack-up position. Tire blocks Jacking position If Trouble Arises Flat Tire 7-10 CX-3_8KJ2-EA-21H_Edition3_old 2021-11-2 15:28:51"
+  },
+  "registro_postgresql_fragmentos_csv": {
+    "id": "csv/mazda-catalogo.csv#r8-1",
+    "document_id": "csv/mazda-catalogo.csv",
+    "page": null,
+    "row": 8,
+    "content": "make: MAZDA model: MAZDA CX-30 yearFrom: 2026 yearTo: 2026 codigo_modelo: 26C30 es_ev: false bodyType: SUV categoria: Compact Crossover SUV enginePowerBhp: 186 / 250 engineFuelType: Gasoline gearboxType: SKYACTIV-Drive 6-Speed Automatic Transmission drivetrain: AllWheelDriveConfiguration seats: 5 engineDisplacement: 2.5 L ruta_pdf: data/docs/mazda/2026-cx-30-owners-manual.pdf ruta_imagenes: data/images/mazda/cx-30"
+  },
+  "registro_postgresql_imagenes": {
+    "id": "docs/mazda/2022_cx-3_manual_en_optimized.pdf#p444-img-873423729e351ef77ab586f72142dc0759e6fe43b80deca2d716d54258f708e8-1",
+    "document_id": "docs/mazda/2022_cx-3_manual_en_optimized.pdf",
+    "page": 444,
+    "image_id": "873423729e351ef77ab586f72142dc0759e6fe43b80deca2d716d54258f708e8",
+    "image_path": "../../images/mazda/cx-3/imagen-873423729e351ef77ab5.png"
+  }
+}
