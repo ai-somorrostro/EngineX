@@ -1,19 +1,29 @@
-# EngineX · Antonio Lobato
+# EngineX
 
-> El Compose por defecto corresponde al entorno local. Para seguir las instrucciones de la plataforma con TLS, ejecuta desde la raíz:
-> `export COMPOSE_FILE=docker-compose.plataforma.yml COMPOSE_PROJECT_NAME=enginex-plataforma`.
-> La plataforma usa las variables de `.env.example` y un proyecto con volúmenes propios. Usa los puertos en un entorno donde estén libres.
+**EngineX** es una plataforma web para explorar un catálogo de vehículos y consultar manuales de propietario. Su asistente, **Antonio Lobato**, responde en castellano con referencias a la página del manual y sus imágenes. El proyecto también incluye el pipeline de ingesta de datos y la infraestructura de búsqueda y observabilidad.
 
-EngineX combina un catálogo web de vehículos con **Antonio Lobato**, un asistente local para consultar manuales de propietarios. Permite preguntar en castellano, continuar la conversación con memoria de vehículo, revisar la página exacta citada con sus diagramas, usar un modo agéntico de búsqueda e iniciar una videollamada con cámara y micrófono. También incluye un pipeline automatizado de recogida, limpieza, fragmentación, mensajería, almacenamiento relacional y plataforma de búsqueda y observabilidad Elastic.
+El proyecto reúne:
 
-Documentación de referencia adicional en el repositorio:
-- [Guía interna del funcionamiento del sistema](documentacion.md)
-- [Diseño formal del pipeline de datos (SBD)](docs/diseno-pipeline-sbd.md)
-- [Diseño del sistema ChatBot (MIA)](docs/diseno-chatbot.md)
-- [Evaluación, errores, riesgos, seguridad y sesgos (MIA)](docs/evaluacion-asistente.md)
-- [Documentación de la plataforma Elastic (BDA)](docs/plataforma/README.md)
+- Un catálogo de vehículos Mazda con fichas, manuales PDF e imágenes.
+- Un asistente RAG local con búsqueda estándar y agéntica, citas a páginas y memoria de conversación.
+- Una API FastAPI y una interfaz web Flask; la videollamada con ASR y TTS es opcional.
+- Un pipeline de extracción y procesamiento con Prefect, Polars, Kafka y PostgreSQL.
+- Un clúster Elasticsearch de tres nodos con Logstash, Metricbeat y dashboards de Kibana.
 
-## Cómo funciona
+> El Compose predeterminado es el entorno local sin TLS. Para el despliegue TLS y el clúster de VMs, sigue la [guía de despliegue de la plataforma](docs/plataforma/despliegue.md). Ese entorno usa `docker-compose.plataforma.yml`, variables de `.env.example` y volúmenes separados; no arranques los dos entornos a la vez porque comparten puertos.
+
+Repositorio: [ai-somorrostro/EngineX](https://github.com/ai-somorrostro/EngineX)
+
+## Contenido
+
+- [Arquitectura](#arquitectura)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Inicio rápido](#inicio-rápido)
+- [Pipeline de datos, búsqueda y asistente](#datos-búsqueda-y-chatbot)
+- [Documentación detallada](#documentación-detallada)
+- [Autores](#autores)
+
+## Arquitectura
 
 ```mermaid
 flowchart TD
@@ -36,7 +46,7 @@ flowchart TD
     I --> N
 ```
 
-### Dónde está cada cosa
+## Estructura del repositorio
 
 | Carpeta / Archivo | Qué contiene |
 | --- | --- |
@@ -53,12 +63,12 @@ flowchart TD
 
 ---
 
-## Cómo arrancar EngineX
+## Inicio rápido
 
 ### Requisitos previos
 
-- **Docker y Docker Compose v2** (con `vm.max_map_count >= 262144` en Linux para Elasticsearch: `sudo sysctl -w vm.max_map_count=262144`).
-- **Entorno Python `.venv`** en la raíz (Python 3.10+, probado con 3.12) si vas a ejecutar scripts de ingesta, indexación o servicios en el anfitrión.
+- **Docker y Docker Compose v2**. En Linux, Elasticsearch requiere `vm.max_map_count >= 262144`; si hace falta, configura el anfitrión con `sudo sysctl -w vm.max_map_count=262144`.
+- **Python 3.10 o superior** para ejecutar código en el anfitrión. Las dependencias se mantienen por componente: [`Web/requirements.txt`](Web/requirements.txt) para Flask y [`rag/Dockerfile`](rag/Dockerfile) para la API. El Compose instala las dependencias de sus contenedores.
 - **Modelos preparados en `modelos/`** (no incluidos en Git por tamaño):
   - Chat GGUF en `modelos/chat/`: `Qwen4-35B-A3B-UD-Q4_K_XL.gguf` y su proyector multimodal `Qwen4-35B-A3B-UD-Q4_K_XL-mmproj.gguf` (usado por `llama-server` en `modelos/programas/llama.cpp/llama-b13141`).
   - Embeddings en `modelos/embeding/`: caché local de `google/embeddinggemma-300m` (`HF_HUB_CACHE=modelos/embeding`).
@@ -66,12 +76,14 @@ flowchart TD
   - Videollamada (opcional): `Qwen3-ASR-1.7B` en `modelos/audio-texto/Qwen3-ASR-1.7B/` y `s2-pro` en `modelos/tts/s2-pro/` con `fish-speech`.
 - **PostgreSQL cliente/servidor en el anfitrión** (`pg_config` o `ENGINEX_POSTGRES_BIN`) solo si arrancas la web fuera de Docker con `Web/postgres_local.sh`.
 
+Los pesos y las cachés de modelos no se distribuyen en Git. Las rutas predeterminadas de chat están en [`rag/infra/config.py`](rag/infra/config.py); `HF_HUB_CACHE` indica dónde guardar la caché de embeddings. Consulta [modelos/README.md](modelos/README.md) para el inventario de modelos. Las funciones de chat y voz necesitan que los modelos requeridos estén instalados y que sus servicios estén disponibles.
+
 ### 1. Arrancar la infraestructura con Docker Compose
 
 Desde la raíz del proyecto, existen dos formas de levantar los servicios definidos en [`docker-compose.yml`](docker-compose.yml):
 
-**Opción A · Stack completo en contenedores (recomendada para demo):**
-Levanta los 3 nodos de Elasticsearch 9.5.5, Kibana, Logstash, Metricbeat, PostgreSQL (`postgres` en `:5432` y `postgres-web` en `:55432`), Kafka, Prefect, la API ([`rag/Dockerfile`](rag/Dockerfile)) y la Web ([`Web/Dockerfile`](Web/Dockerfile)) sin incluir `ngrok`:
+**Opción A · Stack completo en contenedores (recomendada para una primera ejecución):**
+Levanta Elasticsearch, Kibana, Logstash, Metricbeat, PostgreSQL, Kafka, Prefect, FastAPI y la web Flask. El comando omite `ngrok`, que requiere un token:
 
 ```sh
 docker compose up -d postgres postgres-web kafka prefect first-node second-node third-node kibana logstash metricbeat api web
@@ -79,9 +91,15 @@ docker compose ps
 curl -fsS "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=60s"
 ```
 
-> Si ejecutas `api` dentro de Docker y el servidor `llama-server` o TTS corren en el anfitrión (con GPU), `docker-compose.yml` conecta `api` con el host mediante `host.docker.internal` (`LLAMA_SERVER_URL=http://host.docker.internal:11435`, `TTS_API_URL=http://host.docker.internal:8010/v1/tts`). Puedes levantar `llama-server` en el anfitrión con GPU o ejecutar la API directamente en el anfitrión (Opción B) para que autogestione `llama-server` bajo demanda.
-> Si además quieres importar el catálogo en `postgres-web` dentro de Docker, ejecuta:
-> `docker compose exec web python importar_datos.py`
+En el Compose local, la web escucha en el contenedor por `8085` y se publica en el anfitrión como `http://127.0.0.1:8086`. La primera vez, carga el catálogo de vehículos en PostgreSQL:
+
+```sh
+docker compose exec web python importar_datos.py
+```
+
+Luego abre [`http://127.0.0.1:8086/`](http://127.0.0.1:8086/) o [`http://127.0.0.1:8086/asistente`](http://127.0.0.1:8086/asistente). Si el puerto `8086` está ocupado, cambia el puerto del anfitrión en `docker-compose.yml` y usa el nuevo en el navegador.
+
+> La API en Docker se conecta a los servidores de inferencia del anfitrión mediante `host.docker.internal` (`LLAMA_SERVER_URL`, por defecto `http://host.docker.internal:11435`; TTS, por defecto `http://host.docker.internal:8010/v1/tts`). Puedes iniciar esos servidores con GPU en el anfitrión o usar la Opción B, donde la API gestiona `llama-server` bajo demanda.
 
 **Opción B · Servicios de datos en Docker + API y Web en el anfitrión (desarrollo con GPU local):**
 
@@ -89,9 +107,12 @@ curl -fsS "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=
    ```sh
    docker compose up -d postgres kafka prefect first-node second-node third-node kibana logstash metricbeat
    ```
-2. En la raíz, activa `.venv` y arranca FastAPI (autogestiona `llama-server` en `127.0.0.1:11435` y descarga la GPU tras 120 s de inactividad):
+2. Crea y activa `.venv`, instala las dependencias de la API y de la web, y arranca FastAPI. En este modo la API puede gestionar `llama-server` en `127.0.0.1:11435` y liberar la GPU tras 120 s de inactividad:
    ```sh
+   python3 -m venv .venv
    source .venv/bin/activate
+   python -m pip install fastapi 'uvicorn[standard]' pydantic pillow polars sentence-transformers torch
+   python -m pip install -r Web/requirements.txt
    export HF_HUB_CACHE="$PWD/modelos/embeding"
    python -m uvicorn rag.api:app --host 127.0.0.1 --port 8000
    ```
@@ -99,17 +120,16 @@ curl -fsS "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=
    ```sh
    cd Web
    source ../.venv/bin/activate
-   python -m pip install -r requirements.txt
    bash postgres_local.sh
    python importar_datos.py
    python -m flask --app app run --host 127.0.0.1 --port 8085
    ```
 
-> **Nota sobre `ngrok` y volúmenes:** `docker compose up -d` sin listar servicios levanta también `ngrok` (requiere `NGROK_AUTHTOKEN` en `.env` y expone el puerto `8085`). Los nodos Elasticsearch 9.5.5 usan volúmenes `elasticsearch9_*` nuevos; no reutilices volúmenes de la versión 8.17. Para parar sin perder datos usa `docker compose stop` o `docker compose down` (**no uses `docker compose down -v`** salvo que quieras borrar volúmenes). Para detener el PostgreSQL local de `Web/`, ejecuta `bash Web/postgres_local.sh stop`. El antiguo `stack/` nativo está retirado y comparte el puerto `5601`.
+> **Puertos, ngrok y datos:** `docker compose up -d` sin listar servicios incluye también `ngrok` (requiere `NGROK_AUTHTOKEN` en `.env` y reenvía al puerto web del anfitrión, `8086` en la configuración local actual). Elasticsearch 9.5.5 usa volúmenes `elasticsearch9_*`; no reutilices volúmenes de Elasticsearch 8.17. `docker compose stop` y `docker compose down` conservan los volúmenes; `docker compose down -v` los borra. Para parar el PostgreSQL local de `Web/`, ejecuta `bash Web/postgres_local.sh stop`. El antiguo `stack/` nativo está retirado y también usaba el puerto `5601`.
 
 | Servicio | Dirección local |
 | --- | --- |
-| Web Flask (Catálogo, Asistente y Videollamada) | `http://127.0.0.1:8085` (`/asistente`, `/videollamada`) |
+| Web Flask (Catálogo, Asistente y Videollamada) | Docker Compose: `http://127.0.0.1:8086` · anfitrión: `http://127.0.0.1:8085` (`/asistente`, `/videollamada`) |
 | API FastAPI (Documentación Swagger) | `http://127.0.0.1:8000/docs` |
 | Elasticsearch (`first-node` / `second-node` / `third-node`) | `http://127.0.0.1:9200` / `9201` / `9202` |
 | Kibana | `http://127.0.0.1:5601` |
@@ -118,7 +138,7 @@ curl -fsS "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=
 | Kafka (cliente del host) | `localhost:9092` |
 | PostgreSQL ingesta (Docker) / PostgreSQL Web | `127.0.0.1:5432` / `127.0.0.1:55432` |
 
-### 2. Cargar los manuales en Elasticsearch
+### Cargar los manuales en Elasticsearch
 
 Con Elasticsearch activo y `.venv` activado:
 
@@ -137,14 +157,15 @@ python -m rag.indexar_manuales
 - Usa `--force` en `rag.indexar_manuales` si recreas el índice desde cero (por ejemplo, al cambiar de modelo de embeddings y dimensión de vectores: 768 dims con `embeddinggemma-300m` frente a 384 de MiniLM).
 - Comprueba los fragmentos indexados: `curl -fsS http://127.0.0.1:9201/enginex-manuales/_count`.
 
-### 3. Comprobación rápida del sistema y resolución de problemas
+### Comprobación rápida del sistema
 
-Abre [http://127.0.0.1:8085/asistente](http://127.0.0.1:8085/asistente):
+En el modo Docker, abre [http://127.0.0.1:8086/asistente](http://127.0.0.1:8086/asistente); en el modo con la web en el anfitrión, usa el puerto `8085`:
+
 1. Escribe `«Lístame los modelos de Audi»` → debe listar los modelos disponibles sin pedir vehículo.
 2. En un chat nuevo escribe `«¿Qué supervisa el TPMS?»` y responde `«Mazda CX-30 de 2026»` cuando pida el coche → debe citar la página **219** del PDF.
 3. Pregunta cómo cambiar los frenos en ese mismo coche → debe avisar de que las páginas recuperadas no explican el procedimiento (`sin_evidencia`).
 
-La videollamada está en [http://127.0.0.1:8085/videollamada](http://127.0.0.1:8085/videollamada) (requiere localhost o HTTPS para permisos de cámara/micrófono).
+La videollamada se abre en `/videollamada` (requiere localhost o HTTPS para permisos de cámara y micrófono).
 
 <details>
 <summary>Resolución de problemas habituales</summary>
@@ -153,6 +174,7 @@ La videollamada está en [http://127.0.0.1:8085/videollamada](http://127.0.0.1:8
 - **Error de dimensiones en `rag.indexar_manuales`:** si el índice previo se creó con otro modelo de embeddings (p. ej. 384 dims) y ahora usas `embeddinggemma-300m` (768 dims), ejecuta `python -m rag.indexar_manuales --force`.
 - **Error `503 No se pudo consultar el modelo local` o `llama-server` no encontrado:** comprueba que existen `modelos/chat/Qwen4-35B-A3B-UD-Q4_K_XL.gguf` y `modelos/programas/llama.cpp/llama-b13141/llama-server`. Si corres `api` dentro de Docker, lanza `llama-server` en el anfitrión o usa la Opción B.
 - **Conflicto de puertos entre Compose local y plataforma TLS:** detén primero el proyecto local (`docker compose down`) antes de exportar `COMPOSE_FILE=docker-compose.plataforma.yml`.
+- **`address already in use`:** comprueba qué proceso usa el puerto publicado. En el Compose local, el primer puerto de `127.0.0.1:8086:8085` es el del anfitrión; cámbialo por uno libre. Si usas `ngrok`, cambia también su puerto de destino.
 - **Error de conexión a PostgreSQL web:** si usas `Web/postgres_local.sh` en local, asegúrate de que el contenedor `postgres-web` no esté ocupando el puerto `55432` al mismo tiempo.
 
 </details>
@@ -274,7 +296,7 @@ Detalle completo y salidas reales: [docs/plataforma/consultas/README.md](docs/pl
   - `[ENGINEX] Operación`: CPU, memoria, disco, tráfico de red por host y nodos de Elasticsearch.
   - `[ENGINEX] Chatbot`: consultas por día, estado, marcas/modelos más consultados, preguntas frecuentes, latencia media y percentil 95.
 - **Alertas ([`crear_alertas.sh`](scripts/plataforma/crear_alertas.sh)):** define el conector de índice `enginex-alertas` y 3 reglas evaluadas cada minuto: `EngineX - CPU alta` (`> 80%` 5 min), `EngineX - Disco lleno` (`> 85%` 5 min) y `EngineX - Sin logs de scraping` (`< 1` en 24 h). En el entorno local sin TLS quedan documentadas como bloqueadas hasta activar `XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY` ([ver evidencia](docs/plataforma/evidencias/48/alertas-bloqueo.txt)).
-- **Prueba de caída y redundancia (HA):** se ejecutó la caída individual de `first-node`, `second-node` y `third-node` ([`scripts/plataforma/ha/estado.sh`](scripts/plataforma/ha/estado.sh)). En los tres casos el clúster pasó a `yellow` con los 261.630 fragmentos de manuales y Kibana 100% operativos, recuperando `green` en ~30 s al reiniciar el nodo ([informe completo](docs/plataforma/ha-report.md)).
+- **Prueba de caída y redundancia (HA):** se detuvo individualmente `first-node`, `second-node` y `third-node` ([`scripts/plataforma/ha/estado.sh`](scripts/plataforma/ha/estado.sh)). En cada caso el clúster pasó a `yellow`, mantuvo los documentos del índice de manuales y las búsquedas disponibles, y volvió a `green` unos 30 s después de arrancar el nodo ([informe completo](docs/plataforma/ha-report.md)).
 
 | Evidencias y guías (Erlaitz) | Enlace |
 | --- | --- |
@@ -316,7 +338,7 @@ Documenta el diseño del asistente **Antonio Lobato**, la recuperación agéntic
 
 #### PIA · Web y API del asistente
 
-La web Flask (`http://127.0.0.1:8085`) reenvía las llamadas del navegador desde `/api/chat/*` y `/api/videollamada/*` ([`Web/app.py`](Web/app.py)) hacia FastAPI (`http://127.0.0.1:8000`, documentación interactiva en `/docs`).
+La web Flask reenvía las llamadas del navegador desde `/api/chat/*` y `/api/videollamada/*` ([`Web/app.py`](Web/app.py)) hacia FastAPI (`http://127.0.0.1:8000`, documentación interactiva en [`/docs`](http://127.0.0.1:8000/docs)). En Docker, la Web se abre en `http://127.0.0.1:8086`; si Flask corre en el anfitrión, usa `http://127.0.0.1:8085`.
 
 | Endpoint FastAPI | Uso |
 | --- | --- |
@@ -377,3 +399,19 @@ Sobre 323 imágenes etiquetadas manualmente, **`d1-2B`** en lotes por GPU obtuvo
 **4. Pruebas de regresión, riesgos, seguridad e IA responsable:**
 - El script [`rag/evaluar_respuestas.py`](rag/evaluar_respuestas.py) ejecuta 8 preguntas fijas (6 con página esperada en Mazda y Audi y 2 casos trampa sin evidencia, como cambiar los frenos o el precio de reventa del CX-30) para validar la cita exacta y la abstención (`SIN_EVIDENCIA`).
 - El análisis completo de causas de error, **riesgos y privacidad** (seguridad vial, RGPD con UUID hasheado SHA-256 en sesiones y sin guardar audio/vídeo tras ASR, propiedad intelectual), **seguridad del sistema** (validación Pydantic, esquema JSON estricto, control de path traversal, puertos en `127.0.0.1`) y **sesgos e IA responsable** (sesgo de cobertura y unidades imperiales/métricas) está detallado en [docs/evaluacion-asistente.md](docs/evaluacion-asistente.md).
+
+## Documentación detallada
+
+- [Funcionamiento de EngineX](documentacion.md)
+- [Diseño del pipeline de datos](docs/diseno-pipeline-sbd.md)
+- [Diseño del asistente Antonio Lobato](docs/diseno-chatbot.md)
+- [Evaluación, riesgos, seguridad y sesgos](docs/evaluacion-asistente.md)
+- [Guía de la plataforma Elastic](docs/plataforma/README.md), con procedimientos de [despliegue](docs/plataforma/despliegue.md), [Kibana](docs/plataforma/kibana.md), [consultas](docs/plataforma/consultas/README.md) y [alta disponibilidad](docs/plataforma/ha.md)
+- [Guía de modelos locales](modelos/README.md)
+- [Interfaz web](Web/README.md)
+
+## Autores
+
+- Oier — [@Oierstg](https://github.com/Oierstg)
+- Erlaitz Alonso — [@3rlaitz](https://github.com/3rlaitz)
+- Mikel Garcia — [@Miikeel16](https://github.com/Miikeel16)

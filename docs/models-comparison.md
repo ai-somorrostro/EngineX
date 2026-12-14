@@ -55,7 +55,7 @@ la página 444. La conversación sigue pendiente de integrar en el chatbot.
 Desde la raíz del repositorio, con los modelos descargados en la caché local:
 
 ```sh
-python embeddings/compare_models.py --markdown-dir data/markdown
-python embeddings/compare_models.py --markdown-dir data/markdown --models MiniLM
-python embeddings/compare_models.py --markdown-dir data/markdown --models Qwen3-8B
+python modelos_embeding/benchmark/compare_models.py --markdown-dir data/markdown
+python modelos_embeding/benchmark/compare_models.py --markdown-dir data/markdown --models MiniLM
+python modelos_embeding/benchmark/compare_models.py --markdown-dir data/markdown --models Qwen3-8B
 ```

@@ -310,7 +310,7 @@ def dashboard(nombre: str, titulo: str, descripcion: str, lentes: list[dict],
                 "syncTooltips": False,
                 "useMargins": True,
             }, separators=(",", ":")),
-            "pinned_panels": [],
+            "pinned_panels": {"panels": {}},
             "timeRestore": False,
             "kibanaSavedObjectMeta": {
                 "searchSourceJSON": json.dumps({"query": {"query": "", "language": "kuery"}},

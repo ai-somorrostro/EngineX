@@ -190,7 +190,7 @@ services:
       context: .
       dockerfile: Web/Dockerfile
     ports:
-      - "127.0.0.1:8085:8085"
+      - "127.0.0.1:8086:8085"
     environment:
       ENGINEX_CHAT_API_URL: http://api:8000
       ENGINEX_DATA_DIR: /app/data
@@ -213,7 +213,7 @@ services:
     network_mode: host
     command:
       - "http"
-      - "8085"
+      - "8086"
       - "--url=${NGROK_URL:-impairable-margaret-unsurrounded.ngrok-free.dev}"
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
