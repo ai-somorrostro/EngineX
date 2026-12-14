@@ -91,7 +91,6 @@ services:
 
   logstash:
     image: docker.elastic.co/logstash/logstash:9.5.5
-    command: ["logstash", "-f", "/usr/share/logstash/pipeline"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       LS_JAVA_OPTS: -Xms512m -Xmx512m
@@ -100,12 +99,75 @@ services:
       - "127.0.0.1:9600:9600"
     volumes:
       - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./config/elk/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
       - ./config/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./data/logs/scraper:/var/log/enginex/scraper:ro
+      - logstash_data:/usr/share/logstash/data
     depends_on:
       - kafka
       - first-node
       - second-node
       - third-node
+
+  metricbeat:
+    image: docker.elastic.co/beats/metricbeat:9.5.5
+    user: root
+    command: ["--strict.perms=false", "-e", "--system.hostfs=/hostfs"]
+    volumes:
+      - ./config/elk/metricbeat/metricbeat.yml:/usr/share/metricbeat/metricbeat.yml:ro
+      - /proc:/hostfs/proc:ro
+      - /sys/fs/cgroup:/hostfs/sys/fs/cgroup:ro
+      - /:/hostfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - first-node
+      - second-node
+      - third-node
+      - kibana
+
+  api:
+    build:
+      context: .
+      dockerfile: rag/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      ELASTIC_URL: http://first-node:9200
+      ELASTIC_API_KEY: ${ELASTIC_API_KEY:-}
+      LLAMA_SERVER_URL: ${LLAMA_SERVER_URL:-http://host.docker.internal:11435}
+      HF_HUB_CACHE: /app/modelos/embeding
+      ASR_MODEL_DIR: /app/modelos/audio-texto/Qwen3-ASR-1.7B
+      TTS_API_URL: ${TTS_API_URL:-http://host.docker.internal:8010/v1/tts}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data:ro
+      - ./modelos:/app/modelos:ro
+    depends_on:
+      - first-node
+      - second-node
+      - third-node
+
+  web:
+    build:
+      context: .
+      dockerfile: Web/Dockerfile
+    ports:
+      - "127.0.0.1:8085:8085"
+    environment:
+      ENGINEX_CHAT_API_URL: http://api:8000
+      ENGINEX_DATA_DIR: /app/data
+      ENGINEX_DB_HOST: ${ENGINEX_DB_HOST:-host.docker.internal}
+      ENGINEX_DB_PORT: ${ENGINEX_DB_PORT:-55432}
+      ENGINEX_DB_NAME: ${ENGINEX_DB_NAME:-enginex_web}
+      ENGINEX_DB_USER: ${ENGINEX_DB_USER:-enginex}
+      ENGINEX_DB_PASSWORD: ${ENGINEX_DB_PASSWORD:-enginex-local}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data:ro
+    depends_on:
+      - api
 
   ngrok:
     image: ngrok/ngrok:latest
@@ -121,6 +183,7 @@ volumes:
   postgres_data:
   kafka_data:
   prefect_data:
+  logstash_data:
   # Volúmenes del clúster 9.5.5. Los del antiguo 8.17
   # (enginex_elasticsearch_*_data) se conservan como respaldo, pero ya no
   # están declarados aquí para evitar reutilizarlos por error.

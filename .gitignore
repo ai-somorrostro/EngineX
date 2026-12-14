@@ -36,6 +36,7 @@ Reto/
 Web/.postgres/
 Web/.postgres-local/
 Web/.postgresql/
+Web/.cache_fotos/
 
 
 # Servicios y distribuciones locales
@@ -55,4 +56,3 @@ modelos/*
 # Modelos y datos locales de benchmark
 modelos_decision/modelos/*
 modelos_decision/benchmark/data/*
-modelos_decision/llama.cpp/*
