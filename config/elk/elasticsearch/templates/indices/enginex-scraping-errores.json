@@ -1,0 +1,20 @@
+{
+  "index_patterns": ["enginex-scraping-errores-*"],
+  "priority": 300,
+  "composed_of": ["enginex-settings-comunes"],
+  "template": {
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "mensaje": { "type": "text" },
+        "linea": { "type": "text" },
+        "fichero": { "type": "keyword", "index": false },
+        "tags": { "type": "keyword" }
+      }
+    }
+  },
+  "_meta": {
+    "descripcion": "Lineas del log del scraper que no cumplen el patron grok."
+  }
+}

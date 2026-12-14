@@ -1,5 +1,7 @@
-# Pipeline único de EngineX. Copiar en stack/logstash-9.5.5/config/pipelines.yml.
-# Los .conf se copian en stack/logstash-9.5.5/config/pipeline/.
 - pipeline.id: enginex-documents
-  path.config: "config/pipeline/*.conf"
+  path.config: "/usr/share/logstash/pipeline/documents/*.conf"
   pipeline.workers: 2
+
+- pipeline.id: enginex-scraping-logs
+  path.config: "/usr/share/logstash/pipeline/scraping-logs/*.conf"
+  pipeline.workers: 1
