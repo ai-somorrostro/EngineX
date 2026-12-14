@@ -1,9 +1,0 @@
-{
-  "cluster": ["monitor", "read_ilm", "read_pipeline"],
-  "indices": [
-    {
-      "names": ["metricbeat-*", ".monitoring-*"],
-      "privileges": ["auto_configure", "create_doc", "view_index_metadata"]
-    }
-  ]
-}
