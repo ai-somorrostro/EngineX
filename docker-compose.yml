@@ -229,6 +229,53 @@ services:
       kafka:
         condition: service_started
 
+  # Perfil distribuido: Kibana en Docker en el portátil, apuntando a las tres
+  # VMs. No arrancar a la vez que el kibana local (comparten el puerto 5601).
+  kibana-distribuido:
+    profiles: ["distribuido"]
+    image: docker.elastic.co/kibana/kibana:9.5.5
+    ports:
+      - "127.0.0.1:5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: ${ES_HOSTS}
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD}
+      ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES: /usr/share/kibana/config/certs/ca/ca.crt
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${XPACK_REPORTING_ENCRYPTIONKEY}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${XPACK_SECURITY_ENCRYPTIONKEY}
+    volumes:
+      - ./config/elk/kibana/kibana-distribuido.yml:/usr/share/kibana/config/kibana.yml:ro
+      - ./certs-distribuido:/usr/share/kibana/config/certs:ro
+
+  # Perfil distribuido: Logstash en Docker, escribiendo en las tres VMs.
+  # Comparte el Kafka local para el pipeline de documentos. No arrancar a la
+  # vez que el logstash local (comparten 8080 y 9600).
+  logstash-distribuido:
+    profiles: ["distribuido"]
+    image: docker.elastic.co/logstash/logstash:9.5.5
+    environment:
+      NODE1_IP: ${NODE1_IP}
+      NODE2_IP: ${NODE2_IP}
+      NODE3_IP: ${NODE3_IP}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
+      KAFKA_TOPIC_DOCUMENTOS: ${KAFKA_TOPIC_DOCUMENTOS:-enginex.documents}
+      LOGSTASH_API_KEY: ${LOGSTASH_API_KEY}
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9600:9600"
+    volumes:
+      - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./config/elk/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - ./config/elk/logstash/pipelines:/usr/share/logstash/pipeline:ro
+      - ./data/logs/scraper:/var/log/enginex/scraper:ro
+      - ./data/csv:/usr/share/logstash/catalogo:ro
+      - ./certs-distribuido:/usr/share/logstash/config/certs:ro
+      - logstash_data:/usr/share/logstash/data
+    depends_on:
+      - kafka
+
   ngrok:
     image: ngrok/ngrok:latest
     network_mode: host
