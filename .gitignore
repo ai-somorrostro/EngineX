@@ -58,6 +58,7 @@ modelos_decision/benchmark/data/*
 modelos_decision/llama.cpp/*
 # Certificados de la plataforma
 certs/
+certs-distribuido/
 
 # Claves generadas por scripts/plataforma/crear_api_keys.sh
 .env.api-keys
