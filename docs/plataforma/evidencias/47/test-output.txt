@@ -1,0 +1,10 @@
+elasticsearch: http://127.0.0.1:9200...
+  parse url... OK
+  connection...
+    parse host... OK
+    dns lookup... OK
+    addresses: 127.0.0.1
+    dial up... OK
+  TLS... WARN secure connection disabled
+  talk to server... OK
+  version: 9.5.5

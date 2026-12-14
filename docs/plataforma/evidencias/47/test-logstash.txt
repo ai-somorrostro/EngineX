@@ -1,0 +1,239 @@
+logstash...
+  node_stats...OK
+    result: 
+    {
+     "@timestamp": "2026-12-14T07:05:32.211Z",
+     "event": {
+      "dataset": "logstash.node.stats",
+      "duration": 103038277,
+      "module": "logstash"
+     },
+     "logstash": {
+      "cluster": {
+       "id": "Yic98alTRN-9tzLTjYYSYg"
+      },
+      "elasticsearch": {
+       "cluster": {
+        "id": "Yic98alTRN-9tzLTjYYSYg"
+       }
+      },
+      "node": {
+       "stats": {
+        "events": {
+         "duration_in_millis": 3362,
+         "in": 0,
+         "filtered": 0,
+         "out": 0
+        },
+        "jvm": {
+         "gc": {
+          "collectors": {
+           "old": {
+            "collection_count": 0,
+            "collection_time_in_millis": 0
+           },
+           "young": {
+            "collection_count": 264,
+            "collection_time_in_millis": 1086
+           }
+          }
+         },
+         "mem": {
+          "heap_max_in_bytes": 536870910,
+          "heap_used_in_bytes": 281834728,
+          "heap_used_percent": 52
+         },
+         "uptime_in_millis": 248059235
+        },
+        "reloads": {
+         "failures": 0,
+         "successes": 0
+        },
+        "queue": {
+         "events_count": 0
+        },
+        "process": {
+         "open_file_descriptors": 176,
+         "max_file_descriptors": 1048576,
+         "cpu": {
+          "percent": 0
+         }
+        },
+        "os": {
+         "cpu": {
+          "percent": 0,
+          "load_average": {
+           "15m": 0.66,
+           "1m": 0.73,
+           "5m": 0.7
+          }
+         },
+         "cgroup": {
+          "cpuacct": {
+           "control_group": "/",
+           "usage_nanos": 1945197957000
+          },
+          "cpu": {
+           "stat": {
+            "number_of_elapsed_periods": 0,
+            "number_of_times_throttled": 0,
+            "time_throttled_nanos": 0
+           },
+           "control_group": "/",
+           "cfs_quota_micros": -1
+          }
+         }
+        },
+        "pipelines": [
+         {
+          "id": "enginex-scraping-logs",
+          "hash": "31b1119043e7252ca59c6a26f501f5272f377842e900ff300117ebdb122b395d",
+          "ephemeral_id": "a8550091-e7fd-4c0e-9f2d-7d2e09e797d9",
+          "events": {
+           "duration_in_millis": 2156,
+           "filtered": 0,
+           "in": 0,
+           "out": 0,
+           "queue_push_duration_in_millis": 0
+          },
+          "reloads": {
+           "successes": 0,
+           "failures": 0
+          },
+          "queue": {
+           "events_count": 0,
+           "max_queue_size_in_bytes": 0,
+           "queue_size_in_bytes": 0,
+           "type": "memory"
+          },
+          "vertices": [
+           {
+            "events_out": 0,
+            "id": "064e4e5f898b92c4dabeb381f6f5dcb40f022c32421c8ce00a7a2ddcaf35a6b6",
+            "pipeline_ephemeral_id": "a8550091-e7fd-4c0e-9f2d-7d2e09e797d9",
+            "queue_push_duration_in_millis": 0
+           },
+           {
+            "duration_in_millis": 329,
+            "events_in": 0,
+            "events_out": 0,
+            "id": "92baf8df1109ed63d48b4bca00959b77704e507aaf08f0b517bf33f31b943fa7",
+            "pipeline_ephemeral_id": "a8550091-e7fd-4c0e-9f2d-7d2e09e797d9"
+           },
+           {
+            "double_gauges": [
+             {
+              "name": "patterns_per_field.message",
+              "value": 2
+             }
+            ],
+            "duration_in_millis": 521,
+            "events_in": 0,
+            "events_out": 0,
+            "id": "e5fc4bdce3d661b2473a0b29f40087d881aec007c315abee07cd1878219c20da",
+            "long_counters": [
+             {
+              "name": "matches",
+              "value": 0
+             },
+             {
+              "name": "failures",
+              "value": 0
+             }
+            ],
+            "pipeline_ephemeral_id": "a8550091-e7fd-4c0e-9f2d-7d2e09e797d9"
+           },
+           {
+            "duration_in_millis": 59,
+            "events_in": 0,
+            "events_out": 0,
+            "id": "3f4378db9af6067330e963bfa79bff137409e629ed85ff76fa3c03434421dae3",
+            "pipeline_ephemeral_id": "a8550091-e7fd-4c0e-9f2d-7d2e09e797d9"
+           },
+           {
+            "cluster_uuid": "Yic98alTRN-9tzLTjYYSYg",
+            "duration_in_millis": 455,
+            "events_in": 0,
+            "events_out": 0,
+            "id": "85aad04e8343456bb144a55d357622a6b72b30aa17a723518e5b9cda41b2547f",
+            "pipeline_ephemeral_id": "a8550091-e7fd-4c0e-9f2d-7d2e09e797d9"
+           }
+          ]
+         },
+         {
+          "id": "enginex-documents",
+          "hash": "296ff2539901a8985e06cb875805c12e1aed4f849e6ebc4cbf885dd82fbbaaea",
+          "ephemeral_id": "a237fa32-cd5a-42b4-9fe2-a193c8bcb177",
+          "events": {
+           "duration_in_millis": 1134,
+           "filtered": 0,
+           "in": 0,
+           "out": 0,
+           "queue_push_duration_in_millis": 0
+          },
+          "reloads": {
+           "successes": 0,
+           "failures": 0
+          },
+          "queue": {
+           "events_count": 0,
+           "max_queue_size_in_bytes": 0,
+           "queue_size_in_bytes": 0,
+           "type": "memory"
+          },
+          "vertices": [
+           {
+            "events_out": 0,
+            "id": "8081a69a1b7c905e43ed92c3ab3a80e984285df13941fead3bfe4243df051cd7",
+            "pipeline_ephemeral_id": "a237fa32-cd5a-42b4-9fe2-a193c8bcb177",
+            "queue_push_duration_in_millis": 0
+           },
+           {
+            "events_out": 0,
+            "id": "0fca91eeff4b91797861fe4857cdee15b50f3f8cc1aae59c44f017dd6942c9e7",
+            "pipeline_ephemeral_id": "a237fa32-cd5a-42b4-9fe2-a193c8bcb177",
+            "queue_push_duration_in_millis": 0
+           },
+           {
+            "cluster_uuid": "Yic98alTRN-9tzLTjYYSYg",
+            "duration_in_millis": 646,
+            "events_in": 0,
+            "events_out": 0,
+            "id": "fbbe61478a2b1e85830f1baf19b9e4f8422b41799598d1ad9ee9936a1085696c",
+            "pipeline_ephemeral_id": "a237fa32-cd5a-42b4-9fe2-a193c8bcb177"
+           }
+          ]
+         }
+        ],
+        "logstash": {
+         "uuid": "8c29f2b9-899e-4bb4-9fc3-b71bc7435573",
+         "ephemeral_id": "efb4960f-a696-45f6-ac55-49ab8d8d94c9",
+         "name": "77d5944ab4f7",
+         "host": "77d5944ab4f7",
+         "version": "9.5.5",
+         "snapshot": false,
+         "status": "green",
+         "http_address": "0.0.0.0:9600",
+         "pipeline": {
+          "batch_size": 125,
+          "workers": 12
+         }
+        },
+        "timestamp": "2026-12-14T07:05:32.314Z"
+       }
+      }
+     },
+     "metricset": {
+      "name": "node_stats",
+      "period": 10000
+     },
+     "service": {
+      "address": "http://127.0.0.1:9600/_node/stats",
+      "hostname": "77d5944ab4f7",
+      "id": "",
+      "name": "logstash",
+      "type": "logstash",
+      "version": "9.5.5"
+     }
+    }
+

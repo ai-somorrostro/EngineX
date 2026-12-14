@@ -1,0 +1,83 @@
+system...
+  cpu...OK
+    result: 
+    {
+     "@timestamp": "2026-12-14T07:05:32.919Z",
+     "event": {
+      "dataset": "system.cpu",
+      "duration": 806937,
+      "module": "system"
+     },
+     "host": {
+      "cpu": {
+       "usage": 0.0147
+      }
+     },
+     "metricset": {
+      "name": "cpu",
+      "period": 10000
+     },
+     "service": {
+      "type": "system"
+     },
+     "system": {
+      "cpu": {
+       "cores": 32,
+       "idle": {
+        "norm": {
+         "pct": 0.9851
+        },
+        "pct": 31.5218
+       },
+       "iowait": {
+        "norm": {
+         "pct": 0.0002
+        },
+        "pct": 0.0068
+       },
+       "irq": {
+        "norm": {
+         "pct": 0
+        },
+        "pct": 0
+       },
+       "nice": {
+        "norm": {
+         "pct": 0.0001
+        },
+        "pct": 0.0045
+       },
+       "softirq": {
+        "norm": {
+         "pct": 0.0002
+        },
+        "pct": 0.0054
+       },
+       "steal": {
+        "norm": {
+         "pct": 0
+        },
+        "pct": 0.0001
+       },
+       "system": {
+        "norm": {
+         "pct": 0.005
+        },
+        "pct": 0.1604
+       },
+       "total": {
+        "norm": {
+         "pct": 0.0147
+        },
+        "pct": 0.4714
+       },
+       "user": {
+        "norm": {
+         "pct": 0.0094
+        },
+        "pct": 0.3011
+       }
+      }
+     }
+    }
+
