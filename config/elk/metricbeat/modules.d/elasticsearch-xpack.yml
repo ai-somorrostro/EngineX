@@ -1,0 +1,21 @@
+# Métricas de los tres nodos de Elasticsearch.
+#
+# En Metricbeat 9.5.5 no existe un módulo separado `elasticsearch-xpack`: se
+# usa el módulo `elasticsearch` con `xpack.enabled: true`. Así se envían las
+# métricas al índice de monitoring y no al de documentos.
+# El rol enginex-metricbeat necesita cluster: monitor y el privilegio de índice
+# monitor sobre enginex-*; no necesita leer documentos.
+- module: elasticsearch
+  period: 10s
+  hosts: ${ES_HOSTS:["https://first-node:9200","https://second-node:9200","https://third-node:9200"]}
+  xpack.enabled: true
+  api_key: "${METRICBEAT_API_KEY:}"
+  ssl.certificate_authorities: ["${ES_CA_CERT:/usr/share/metricbeat/config/certs/ca/ca.crt}"]
+  ssl.verification_mode: ${ES_SSL_VERIFICATION:full}
+  metricsets:
+    - node
+    - node_stats
+    - cluster_stats
+    - index
+    - index_summary
+    - shard

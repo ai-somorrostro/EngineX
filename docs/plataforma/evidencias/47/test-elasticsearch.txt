@@ -1,0 +1,521 @@
+elasticsearch...
+  node_stats...OK
+    result: 
+    {
+     "@timestamp": "2026-12-14T07:05:31.627Z",
+     "elasticsearch": {
+      "cluster": {
+       "id": "Yic98alTRN-9tzLTjYYSYg",
+       "name": "enginex"
+      },
+      "node": {
+       "id": "p9UlpbPuQmWQk9dpEPVxPw",
+       "master": true,
+       "mlockall": false,
+       "name": "first-node",
+       "roles": [
+        "data",
+        "ingest",
+        "master"
+       ],
+       "stats": {
+        "fs": {
+         "io_stats": {},
+         "summary": {
+          "available": {
+           "bytes": 479440375808
+          },
+          "free": {
+           "bytes": 481620840448
+          },
+          "total": {
+           "bytes": 805306368000
+          }
+         },
+         "total": {
+          "available_in_bytes": 479440375808,
+          "total_in_bytes": 805306368000
+         }
+        },
+        "indexing_pressure": {
+         "memory": {
+          "current": {
+           "all": {
+            "bytes": 0
+           },
+           "combined_coordinating_and_primary": {
+            "bytes": 0
+           },
+           "coordinating": {
+            "bytes": 0
+           },
+           "primary": {
+            "bytes": 0
+           },
+           "replica": {
+            "bytes": 0
+           }
+          },
+          "limit_in_bytes": 107374182,
+          "total": {
+           "all": {
+            "bytes": 16244929048
+           },
+           "combined_coordinating_and_primary": {
+            "bytes": 16174562130
+           },
+           "coordinating": {
+            "bytes": 3468852273,
+            "rejections": 0
+           },
+           "primary": {
+            "bytes": 16174247107,
+            "rejections": 0
+           },
+           "replica": {
+            "bytes": 70366918,
+            "rejections": 0
+           }
+          }
+         }
+        },
+        "indices": {
+         "bulk": {
+          "avg_size": {
+           "bytes": 434273
+          },
+          "avg_time": {
+           "ms": 5
+          },
+          "operations": {
+           "total": {
+            "count": 29382
+           }
+          },
+          "total_size": {
+           "bytes": 13918256787
+          },
+          "total_time": {
+           "ms": 336028
+          }
+         },
+         "docs": {
+          "count": 3844415,
+          "deleted": 23
+         },
+         "fielddata": {
+          "evictions": {
+           "count": 14
+          },
+          "memory": {
+           "bytes": 0
+          }
+         },
+         "flush": {
+          "total": {
+           "count": 4700
+          },
+          "total_time": {
+           "ms": 169753
+          }
+         },
+         "get": {
+          "time": {
+           "ms": 5719
+          },
+          "total": {
+           "count": 153237
+          }
+         },
+         "indexing": {
+          "index_time": {
+           "ms": 329648
+          },
+          "index_total": {
+           "count": 3830223
+          },
+          "throttle_time": {
+           "ms": 0
+          }
+         },
+         "merges": {
+          "total": {
+           "count": 952
+          },
+          "total_time": {
+           "ms": 2444854
+          }
+         },
+         "query_cache": {
+          "memory": {
+           "bytes": 56984
+          }
+         },
+         "refresh": {
+          "total": {
+           "count": 31664
+          },
+          "total_time": {
+           "ms": 295681
+          }
+         },
+         "request_cache": {
+          "memory": {
+           "bytes": 93952
+          }
+         },
+         "search": {
+          "fetch_time": {
+           "ms": 3396
+          },
+          "fetch_total": {
+           "count": 33781
+          },
+          "query_time": {
+           "ms": 3951
+          },
+          "query_total": {
+           "count": 33835
+          }
+         },
+         "segments": {
+          "count": 107,
+          "doc_values": {
+           "memory": {
+            "bytes": 0
+           }
+          },
+          "fixed_bit_set": {
+           "memory": {
+            "bytes": 1136
+           }
+          },
+          "index_writer": {
+           "memory": {
+            "bytes": 0
+           }
+          },
+          "memory": {
+           "bytes": 0
+          },
+          "norms": {
+           "memory": {
+            "bytes": 0
+           }
+          },
+          "points": {
+           "memory": {
+            "bytes": 0
+           }
+          },
+          "stored_fields": {
+           "memory": {
+            "bytes": 0
+           }
+          },
+          "term_vectors": {
+           "memory": {
+            "bytes": 0
+           }
+          },
+          "terms": {
+           "memory": {
+            "bytes": 0
+           }
+          },
+          "version_map": {
+           "memory": {
+            "bytes": 0
+           }
+          }
+         },
+         "shard_stats": {
+          "total_count": 43
+         },
+         "store": {
+          "size": {
+           "bytes": 9049045212
+          },
+          "total_data_set_size": {
+           "bytes": 9049045212
+          }
+         },
+         "translog": {
+          "operations": {
+           "count": 253
+          },
+          "size": {
+           "bytes": 762770
+          }
+         }
+        },
+        "ingest": {
+         "total": {
+          "count": 0,
+          "current": 0,
+          "failed": 0,
+          "time_in_millis": 0
+         }
+        },
+        "jvm": {
+         "gc": {
+          "collectors": {
+           "old": {
+            "collection": {
+             "count": 0,
+             "ms": 0
+            }
+           },
+           "young": {
+            "collection": {
+             "count": 3677,
+             "ms": 11928
+            }
+           }
+          }
+         },
+         "mem": {
+          "heap": {
+           "max": {
+            "bytes": 1073741824
+           },
+           "used": {
+            "bytes": 554309616,
+            "pct": 51
+           }
+          },
+          "pools": {
+           "old": {
+            "max": {
+             "bytes": 1073741824
+            },
+            "peak": {
+             "bytes": 209613560
+            },
+            "peak_max": {
+             "bytes": 1073741824
+            },
+            "used": {
+             "bytes": 205909864
+            }
+           },
+           "survivor": {
+            "max": {
+             "bytes": 0
+            },
+            "peak": {
+             "bytes": 71303168
+            },
+            "peak_max": {
+             "bytes": 0
+            },
+            "used": {
+             "bytes": 8661128
+            }
+           },
+           "young": {
+            "max": {
+             "bytes": 0
+            },
+            "peak": {
+             "bytes": 633339904
+            },
+            "peak_max": {
+             "bytes": 0
+            },
+            "used": {
+             "bytes": 339738624
+            }
+           }
+          }
+         },
+         "threads": {
+          "count": 194
+         }
+        },
+        "os": {
+         "cgroup": {
+          "cpu": {
+           "cfs": {
+            "quota": {
+             "us": -1
+            }
+           },
+           "stat": {
+            "elapsed_periods": {
+             "count": 0
+            },
+            "time_throttled": {
+             "ns": 0
+            },
+            "times_throttled": {
+             "count": 0
+            }
+           }
+          },
+          "cpuacct": {
+           "usage": {
+            "ns": 4789312502000
+           }
+          },
+          "memory": {
+           "control_group": "/",
+           "limit": {
+            "bytes": "max"
+           },
+           "usage": {
+            "bytes": "3560165376"
+           }
+          }
+         },
+         "cpu": {
+          "load_avg": {
+           "1m": 0.75
+          }
+         }
+        },
+        "process": {
+         "cpu": {
+          "pct": 0
+         },
+         "mem": {
+          "total_virtual": {
+           "bytes": 28755083264
+          }
+         },
+         "open_file_descriptors": 1133
+        },
+        "thread_pool": {
+         "esql_worker": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         },
+         "flush": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         },
+         "force_merge": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         },
+         "get": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         },
+         "search": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         },
+         "snapshot": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         },
+         "system_read": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         },
+         "system_write": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         },
+         "write": {
+          "active": {
+           "count": 0
+          },
+          "queue": {
+           "count": 0
+          },
+          "rejected": {
+           "count": 0
+          }
+         }
+        },
+        "transport": {
+         "rx": {
+          "count": 3624549,
+          "size": {
+           "bytes": 10935898255
+          }
+         },
+         "tx": {
+          "count": 3624549,
+          "size": {
+           "bytes": 9265687968
+          }
+         }
+        }
+       }
+      }
+     },
+     "event": {
+      "dataset": "elasticsearch.node.stats",
+      "duration": 11830469,
+      "module": "elasticsearch"
+     },
+     "metricset": {
+      "name": "node_stats",
+      "period": 10000
+     },
+     "service": {
+      "address": "172.18.0.4:9300",
+      "name": "elasticsearch",
+      "type": "elasticsearch"
+     }
+    }
+

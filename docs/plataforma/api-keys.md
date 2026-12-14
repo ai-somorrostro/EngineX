@@ -21,7 +21,7 @@ está ignorado por git y **nunca** debe copiarse al repositorio ni a un mensaje.
 | `enginex-asistente` | API del asistente | Lectura de `enginex-manuales*` y `enginex-catalogo*`; lectura y escritura de `enginex-historial*` |
 | `enginex-indexador` | Indexado de manuales y evaluación | Escritura en `enginex-manuales*` y `enginex-evaluacion-*` |
 | `enginex-desarrolladores` | Consultas y Kibana en desarrollo | Lectura de `enginex-*` |
-| `enginex-metricbeat` | Métricas del sistema | `monitor`, `read_ilm`, `read_pipeline` + escritura en `metricbeat-*` y `.monitoring-*` |
+| `enginex-metricbeat` | Métricas del sistema | `monitor`, `read_ilm`, `read_pipeline` + `monitor`/`view_index_metadata` en `enginex-*` (solo estadísticas, no documentos) + escritura en `metricbeat-*` y `.monitoring-*` |
 
 Los descriptores están en `config/elk/elasticsearch/seguridad/roles/`. El script
 los envía a `PUT /_security/role/<nombre>` y usa el mismo JSON como

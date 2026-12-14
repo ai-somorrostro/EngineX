@@ -1,0 +1,40 @@
+# Configuración común de Metricbeat 9.5.5.
+#
+# Sirve para el contenedor local y para las tres VMs. Todo lo que cambia entre
+# máquinas se pasa por variables de entorno:
+#
+#   VM_NAME            nombre visible en host.name (por ejemplo, vm-erlaitz)
+#   ES_HOSTS           lista YAML de hosts, por ejemplo
+#                        '["https://10.0.0.11:9200","https://10.0.0.12:9200"]'
+#   KIBANA_HOST        URL de Kibana (https://10.0.0.13:5601)
+#   LOGSTASH_HOSTS     lista YAML de hosts de Logstash
+#   ES_CA_CERT         ruta al ca.crt dentro de la máquina
+#   METRICBEAT_API_KEY id:api_key generado por crear_api_keys.sh
+#   ES_SSL_VERIFICATION full o certificate
+#
+# Con seguridad activada se usa siempre https, la CA y la API key. Los valores
+# por defecto apuntan al stack Docker local de docker-compose.yml.
+
+name: ${VM_NAME:docker-local}
+
+metricbeat.config.modules:
+  path: ${path.config}/modules.d/*.yml
+  reload.enabled: false
+
+# En las VMs no hay Docker: el procesador avisa y se ignora. En el contenedor
+# local añade los metadatos de cada contenedor.
+processors:
+  - add_host_metadata:
+      when.not.contains.tags: forwarded
+  - add_docker_metadata: ~
+
+setup.kibana:
+  host: "${KIBANA_HOST:http://kibana:5601}"
+  ssl.certificate_authorities: ["${ES_CA_CERT:/usr/share/metricbeat/config/certs/ca/ca.crt}"]
+  ssl.verification_mode: ${ES_SSL_VERIFICATION:full}
+
+output.elasticsearch:
+  hosts: ${ES_HOSTS:["https://first-node:9200","https://second-node:9200","https://third-node:9200"]}
+  api_key: "${METRICBEAT_API_KEY:}"
+  ssl.certificate_authorities: ["${ES_CA_CERT:/usr/share/metricbeat/config/certs/ca/ca.crt}"]
+  ssl.verification_mode: ${ES_SSL_VERIFICATION:full}

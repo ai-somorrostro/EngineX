@@ -275,6 +275,33 @@ services:
       - logstash_data:/usr/share/logstash/data
     depends_on:
       - kafka
+  metricbeat:
+    image: docker.elastic.co/beats/metricbeat:9.5.5
+    user: root
+    command: ["--strict.perms=false", "-e", "--system.hostfs=/hostfs"]
+    environment:
+      VM_NAME: docker-local
+      ES_HOSTS: '["https://first-node:9200","https://second-node:9200","https://third-node:9200"]'
+      KIBANA_HOST: http://kibana:5601
+      KIBANA_HOSTS: '["http://kibana:5601"]'
+      LOGSTASH_HOSTS: '["http://logstash:9600"]'
+      METRICBEAT_API_KEY: ${METRICBEAT_API_KEY:-}
+      ES_CA_CERT: /usr/share/metricbeat/config/certs/ca/ca.crt
+      ES_SSL_VERIFICATION: full
+    volumes:
+      - ./config/elk/metricbeat/metricbeat.yml:/usr/share/metricbeat/metricbeat.yml:ro
+      - ./config/elk/metricbeat/modules.d:/usr/share/metricbeat/modules.d:ro
+      - certs:/usr/share/metricbeat/config/certs:ro
+      - /proc:/hostfs/proc:ro
+      - /sys/fs/cgroup:/hostfs/sys/fs/cgroup:ro
+      - /:/hostfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - first-node
+      - second-node
+      - third-node
+      - kibana
+      - logstash
 
   ngrok:
     image: ngrok/ngrok:latest
