@@ -50,7 +50,7 @@ Comprueba:
 
 ```sh
 docker compose ps
-curl --cacert certs/ca/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
+curl --cacert certs/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
   "https://127.0.0.1:9200/_cluster/health?pretty"
 ```
 
@@ -118,7 +118,7 @@ en `enginex-catalogo`. El pipeline `enginex-scraping-logs` lee
 
 ```sh
 docker compose logs -f logstash
-curl --cacert certs/ca/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
+curl --cacert certs/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
   "https://127.0.0.1:9200/_cat/indices/enginex-*?v"
 ```
 
@@ -145,11 +145,11 @@ contraseña de `.env.api-keys`.
 ## Verificación final
 
 ```sh
-curl --cacert certs/ca/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
+curl --cacert certs/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
   "https://127.0.0.1:9200/_cluster/health?pretty"
-curl --cacert certs/ca/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
+curl --cacert certs/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
   "https://127.0.0.1:9200/_cat/indices/enginex-*?v"
-curl --cacert certs/ca/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
+curl --cacert certs/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
   "https://127.0.0.1:9200/_ilm/policy?pretty"
 ```
 

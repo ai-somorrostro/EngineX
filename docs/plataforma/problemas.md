@@ -82,7 +82,7 @@ el scraper actual. Si cambia el formato, actualiza
 ### La política no rota
 
 ```sh
-curl --cacert certs/ca/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
+curl --cacert certs/ca.crt -u "elastic:$ELASTIC_PASSWORD" \
   "https://127.0.0.1:9200/enginex-historial/_ilm/explain?pretty"
 ```
 

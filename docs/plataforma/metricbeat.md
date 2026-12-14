@@ -83,7 +83,7 @@ ejecutar el paso 3.
    sudo cp config/elk/metricbeat/metricbeat.yml /opt/metricbeat/
    sudo cp -r config/elk/metricbeat/modules.d /opt/metricbeat/
    sudo mkdir -p /etc/metricbeat/certs
-   sudo cp certs/ca/ca.crt /etc/metricbeat/certs/
+   sudo cp certs/ca.crt /etc/metricbeat/certs/ca.crt
    sudo chown -R root:root /opt/metricbeat/modules.d /etc/metricbeat/certs
    ```
 
@@ -155,7 +155,7 @@ Después se arranca el servicio con `METRICBEAT_API_KEY`. No hay que repetir
 Con `DEV_API_KEY` (solo lectura) o con `elastic`:
 
 ```sh
-curl --cacert certs/ca/ca.crt -H "Authorization: ApiKey $(printf '%s' "$DEV_API_KEY" | base64)" \
+curl --cacert certs/ca.crt -H "Authorization: ApiKey $(printf '%s' "$DEV_API_KEY" | base64)" \
   -X POST "https://127.0.0.1:9200/metricbeat-*/_search" \
   -H 'Content-Type: application/json' -d '{
     "size": 0,

@@ -55,7 +55,7 @@ pasa a `active` en la siguiente evaluación (hasta 5 minutos de ventana) y
 escribe un documento en `enginex-alertas`. Captura:
 
 ```sh
-curl --cacert certs/ca/ca.crt -u elastic \
+curl --cacert certs/ca.crt -u elastic \
   "https://127.0.0.1:9200/enginex-alertas/_search?pretty&size=5&sort=@timestamp:desc"
 ```
 
