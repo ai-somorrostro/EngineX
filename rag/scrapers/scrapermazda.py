@@ -2,7 +2,7 @@
 
 import argparse
 import csv
-from datetime import datetime
+from datetime import datetime, timezone
 from io import BytesIO
 import json
 import re
@@ -27,6 +27,22 @@ ROOT = Path(__file__).resolve().parents[2]
 CARPETA_PDF = ROOT / "data" / "docs" / "mazda"
 CARPETA_IMAGENES = ROOT / "data" / "images"
 CSV_SALIDA = ROOT / "data" / "csv" / "mazda-catalogo.csv"
+LOG_SCRAPER = ROOT / "data" / "logs" / "scraper" / "scrapermazda.log"
+_LOG_LOCK = threading.Lock()
+
+
+def _registrar_log_scraping(
+    nivel: str, anio: str, modelo: str, pdf_estado: str, img_estado: str, status: int, duracion_ms: int, detalle: str = "",
+) -> None:
+    """Escribe una línea estructurada para la ingesta incremental de Logstash."""
+    LOG_SCRAPER.parent.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S,%f")[:-3] + "Z"
+    modelo_slug = "-".join(modelo.lower().split()) or "unknown"
+    linea = f"{ts} {nivel} [mazda] {anio} {modelo_slug}: pdf={pdf_estado} img={img_estado} status={status} duration_ms={duracion_ms}"
+    if detalle:
+        linea += f" {detalle.replace(chr(10), ' ')}"
+    with _LOG_LOCK, LOG_SCRAPER.open("a", encoding="utf-8") as f:
+        f.write(linea + "\n")
 
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 COLUMNAS = [
@@ -226,6 +242,8 @@ def scrapear_anio(
         for m in modelos.json().get("body", []):
             codigo, titulo = m["code"], m["title"]
             logger.info(f"[{anio}] {titulo} ({codigo})")
+            t0 = time.monotonic()
+            pdf_estado, img_estado, http_status = "SKIP", "SKIP", 200
             try:
                 enlaces = buscar_links_manual(sesion, anio, codigo)
                 specs = obtener_specs_web(sesion, titulo)
@@ -236,19 +254,30 @@ def scrapear_anio(
                     **{c: specs.get(c, "") for c in COLUMNAS[6:14]},
                 }
                 if not enlaces:
+                    pdf_estado = "NONE"
                     filas.append({**base, "ruta_pdf": "", "ruta_imagenes": ""})
                 for url_pdf in enlaces:
                     destino_pdf = CARPETA_PDF / Path(url_pdf.split("?")[0]).name
                     if descargar_pdfs:
                         descargar(sesion, url_pdf, destino_pdf)
+                        pdf_estado = "OK"
                     carpeta_img = image_folder(Path("mazda") / destino_pdf.name, CARPETA_IMAGENES)
                     if url_foto:
                         try:
                             descargar(sesion, url_foto, carpeta_img / f"1_{carpeta_img.name}_principal_001.png", es_png=True)
+                            img_estado = "OK"
                         except (requests.RequestException, OSError) as err:
+                            img_estado = "ERR"
                             logger.warning(f"Sin foto para {titulo} ({anio}): {err}")
                     filas.append({**base, "ruta_pdf": destino_pdf.relative_to(ROOT).as_posix(), "ruta_imagenes": carpeta_img.relative_to(ROOT).as_posix()})
+                _registrar_log_scraping(
+                    "INFO", anio, titulo, pdf_estado, img_estado, http_status, int((time.monotonic() - t0) * 1000),
+                )
             except requests.RequestException as err:
+                status_err = getattr(getattr(err, "response", None), "status_code", 500) or 500
+                _registrar_log_scraping(
+                    "ERROR", anio, titulo, "ERR", img_estado, status_err, int((time.monotonic() - t0) * 1000), str(err),
+                )
                 logger.error(f"Error en {titulo} ({anio}): {err}")
             if pausa_segundos > 0:
                 time.sleep(pausa_segundos)
