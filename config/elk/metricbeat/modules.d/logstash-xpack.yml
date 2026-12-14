@@ -1,0 +1,12 @@
+# Métricas de Logstash. Se ejecuta en la máquina donde corre Logstash.
+# Igual que con Elasticsearch, `xpack.enabled` activa el envío a monitoring.
+- module: logstash
+  period: 10s
+  hosts: ${LOGSTASH_HOSTS:["http://logstash:9600"]}
+  xpack.enabled: true
+  api_key: "${METRICBEAT_API_KEY:}"
+  ssl.certificate_authorities: ["${ES_CA_CERT:/usr/share/metricbeat/config/certs/ca/ca.crt}"]
+  ssl.verification_mode: ${ES_SSL_VERIFICATION:full}
+  metricsets:
+    - node
+    - node_stats
