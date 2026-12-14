@@ -25,6 +25,8 @@ class Cita(BaseModel):
     manual: Texto
     pagina: int
     url: str | None = None
+    fragmento: Texto = ""
+    puntuacion: float | None = None
     imagenes: list[str] = Field(default_factory=list, max_length=3)
 
 

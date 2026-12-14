@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import BaseModel, Field, StringConstraints
 
-from embeddings.embedder import liberar_embedder, obtener_embedder
+from modelos_embeding.embedder import liberar_embedder, obtener_embedder
 from rag.catalogo import consultar_catalogo
 from rag.conversaciones import router as conversaciones
 from rag.elastic import peticion, url_elasticsearch, url_indice
@@ -25,11 +25,11 @@ from rag.imagenes_manual import (
     raiz_imagenes,
     raiz_manuales,
 )
-from rag.retrieval_chat import (
-    MODELO_LOCAL,
+from rag.asistente import (
     ampliar_contexto,
     consulta_en_ingles,
     descargar_modelo,
+    ejecutar_agente_busqueda,
     interpretar_coche,
     listar_coches,
     llama_pid,
@@ -38,6 +38,7 @@ from rag.retrieval_chat import (
     recuperar_documentos,
     responder_con_fuentes,
 )
+from rag.infra.config import MODELO_LOCAL
 from rag.videollamada import router as videollamada
 
 app = FastAPI(title="Antonio Lobato")
@@ -52,6 +53,7 @@ class Pregunta(BaseModel):
     marca: Texto
     modelo: Texto
     anio: int | None = Field(default=None, ge=1900, le=2100)
+    agente: bool = False
 
 
 class PreguntaChat(Pregunta):
@@ -67,14 +69,18 @@ class Fuente(BaseModel):
     manual: str
     pagina: int
     url: str | None = None
+    fragmento: str = ""
+    puntuacion: float | None = None
     imagenes: list[str] = Field(default_factory=list)
 
 
 class Respuesta(Pregunta):
     respuesta: str
     fuentes: list[Fuente]
+    traza: list[dict] = Field(default_factory=list)
     manual_url: str | None = None
     estado: Literal["respondida", "sin_evidencia", "sin_manual"]
+    tiempo_respuesta_ms: float | None = None
     fecha: datetime
 
 
@@ -164,6 +170,7 @@ def _preparar_imagenes(documentos: list[dict], limite: int = 4) -> list[dict]:
 
 
 def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Respuesta | ElegirAnio:
+    t_inicio = time.monotonic()
     marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
     modelo = "-".join(datos.modelo.lower().split()).removeprefix(f"{marca}-") or "-".join(datos.modelo.lower().split())
     url = url_elasticsearch()
@@ -184,15 +191,22 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
                 modelo = coincidencias.pop()
 
         documentos = []
+        traza: list[dict] = []
         if anio is not None:
             if castellano:
                 try:
                     consulta = consulta_en_ingles(datos.pregunta, modelo_local, anterior)
                 except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
                     raise HTTPException(503, "No se pudo preparar la búsqueda en inglés.") from error
-            documentos = recuperar_documentos(
-                consulta, marca, modelo, anio, obtener_embedder(), url, indice,
-            )
+            if datos.agente:
+                documentos, traza, _ = ejecutar_agente_busqueda(
+                    consulta, obtener_embedder(), url, indice,
+                    modelo_llm=modelo_local, marca=marca, modelo=modelo, anio=anio,
+                )
+            else:
+                documentos = recuperar_documentos(
+                    consulta, marca, modelo, anio, obtener_embedder(), url, indice,
+                )
             documentos = ampliar_contexto(documentos, url, indice)
     except (URLError, TimeoutError) as error:
         raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
@@ -206,8 +220,12 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
         raise HTTPException(503, "No se pudo consultar el modelo local.") from error
 
     en_texto = set(re.findall(r"\[\[IMG:([^\]]+)\]\]", texto))
+    mapa_docs = {(d["manual"], d["page"]): d for d in documentos}
     for fuente in fuentes:
+        doc_origen = mapa_docs.get((fuente["manual"], fuente["pagina"]), {})
         fuente["url"] = enlace_manual(fuente["manual"], fuente["pagina"])
+        fuente["fragmento"] = (doc_origen.get("text") or "")[:600]
+        fuente["puntuacion"] = doc_origen.get("puntuacion")
         fuente["imagenes"] = [
             url_img
             for ruta in imagenes_de_pagina(
@@ -227,8 +245,10 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Resp
         anio=anio,
         respuesta=texto,
         fuentes=fuentes,
+        traza=traza,
         estado=estado,
         manual_url=enlace_manual(documentos[0]["manual"]) if estado == "sin_evidencia" else None,
+        tiempo_respuesta_ms=round((time.monotonic() - t_inicio) * 1000, 2),
         fecha=datetime.now(timezone.utc),
     )
 
@@ -356,10 +376,31 @@ def interpretar_chat(datos: InterpretarEntrada):
     return InterpretarSalida(**res)
 
 
+def _registrar_consulta_historial(respuesta: Respuesta) -> None:
+    """Guarda la consulta individual en `enginex-historial` para análisis en Kibana."""
+    try:
+        peticion(f"{url_historial()}/_doc", "POST", respuesta.model_dump(mode="json"), timeout=5)
+    except (HTTPError, URLError, TimeoutError):
+        pass
+
+
 @app.post("/chat/respuesta", response_model=Respuesta | ElegirAnio)
 def responder_chat(datos: PreguntaChat):
     _registrar_actividad()
-    return resolver_pregunta(datos, castellano=True, anterior=datos.anterior)
+    resultado = resolver_pregunta(datos, castellano=True, anterior=datos.anterior)
+    if isinstance(resultado, Respuesta):
+        _registrar_consulta_historial(resultado)
+    return resultado
+
+
+@app.post("/chat/agente", response_model=Respuesta | ElegirAnio)
+def responder_chat_agente(datos: PreguntaChat):
+    """Responde usando el bucle agéntico sobre Elasticsearch y devuelve la traza de herramientas."""
+    _registrar_actividad()
+    resultado = resolver_pregunta(datos.model_copy(update={"agente": True}), castellano=True, anterior=datos.anterior)
+    if isinstance(resultado, Respuesta):
+        _registrar_consulta_historial(resultado)
+    return resultado
 
 
 @app.post(

@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
-from embeddings.embedder import obtener_embedder
+from modelos_embeding.embedder import obtener_embedder
 from rag.asr import cargar_asr, liberar_asr, transcribir_wav
 from rag.elastic import url_elasticsearch
 from rag.imagenes_manual import enlace_manual

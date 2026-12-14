@@ -1,6 +1,6 @@
 import argparse
 
-from embeddings.embedder import LocalEmbedder
+from modelos_embeding.embedder import LocalEmbedder
 from rag.retrieval_chat import (
     MODELO_LOCAL,
     SIN_EVIDENCIA,
