@@ -358,6 +358,24 @@ bash Web/postgres_local.sh stop
 El Elasticsearch nativo de `stack/` está retirado; no lo arranques junto al
 Compose porque comparten el puerto de Kibana `5601`.
 
+## Plataforma de datos
+
+La configuración de Elasticsearch, Logstash, Kibana y Metricbeat, los scripts de
+carga y las evidencias de ejecución están en
+[docs/plataforma/](docs/plataforma/README.md). Allí encontrarás:
+
+- [la guía de despliegue](docs/plataforma/despliegue.md) y
+  [los problemas habituales](docs/plataforma/problemas.md);
+- [la seguridad y las API keys](docs/plataforma/seguridad.md);
+- [los pipelines de Logstash](docs/plataforma/logstash.md), las
+  [plantillas](docs/plataforma/mappings.md) y [las políticas ILM](docs/plataforma/ilm.md);
+- [los dashboards de Kibana](docs/plataforma/kibana.md) y
+  [las alertas](docs/plataforma/alertas.md);
+- [Metricbeat](docs/plataforma/metricbeat.md) y el
+  [informe de alta disponibilidad](docs/plataforma/ha-report.md);
+- [el clúster distribuido de tres VMs](docs/plataforma/cluster.md) y su
+  [guía de instalación](docs/plataforma/cluster-instalacion.md).
+
 ## Modelos y resultados
 
 ### Búsqueda en los manuales

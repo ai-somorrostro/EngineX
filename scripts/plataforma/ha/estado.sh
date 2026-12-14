@@ -17,7 +17,7 @@ if [[ -f "$RAIZ/.env" ]]; then
 fi
 
 ES_URL="${ES_URL:-http://127.0.0.1:9200}"
-ES_CA_CERT="${ES_CA_CERT:-$RAIZ/certs/ca/ca.crt}"
+ES_CA_CERT="${ES_CA_CERT:-$RAIZ/certs/ca.crt}"
 KIBANA_URL="${KIBANA_URL:-http://127.0.0.1:5601}"
 SALIDA="${1:-$RAIZ/docs/plataforma/evidencias/49/estado-$(date -u +%Y%m%dT%H%M%SZ).txt}"
 mkdir -p "$(dirname "$SALIDA")"
