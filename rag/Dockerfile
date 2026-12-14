@@ -8,6 +8,9 @@ RUN pip install --no-cache-dir \
     pydantic \
     pillow \
     polars \
+    numpy \
+    safetensors \
+    transformers \
     sentence-transformers \
     torch
 
