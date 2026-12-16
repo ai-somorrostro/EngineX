@@ -1,19 +1,16 @@
 import base64
 import io
-import json
-import logging
 import os
 import re
 import time
 from datetime import datetime, timezone
-from queue import Queue
 from threading import Lock, Thread
 from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Query, Response
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -172,7 +169,7 @@ def _preparar_imagenes(documentos: list[dict], limite: int = 4) -> list[dict]:
     return resultado
 
 
-def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=lambda fase: None) -> Respuesta | ElegirAnio:
+def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="") -> Respuesta | ElegirAnio:
     t_inicio = time.monotonic()
     marca = datos.marca.lower().removesuffix(f" {datos.modelo.lower()}")
     modelo = "-".join(datos.modelo.lower().split()).removeprefix(f"{marca}-") or "-".join(datos.modelo.lower().split())
@@ -184,7 +181,6 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
     try:
         anio = datos.anio
         if anio is None or any(c.isdigit() for c in modelo):
-            avisar("buscando")
             manuales = manuales_del_modelo(url, indice, marca, modelo)
             if anio is None and len(manuales) > 1:
                 return ElegirAnio(anios=sorted(manuales, reverse=True))
@@ -199,11 +195,9 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
         if anio is not None:
             if castellano:
                 try:
-                    avisar("pensando")
                     consulta = consulta_en_ingles(datos.pregunta, modelo_local, anterior)
                 except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
                     raise HTTPException(503, "No se pudo preparar la búsqueda en inglés.") from error
-            avisar("buscando")
             if datos.agente:
                 documentos, traza, _ = ejecutar_agente_busqueda(
                     consulta, obtener_embedder(), url, indice,
@@ -219,8 +213,6 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
 
     imagenes_disp = _preparar_imagenes(documentos) if documentos else []
     try:
-        if documentos:
-            avisar("escribiendo")
         texto, fuentes = responder_con_fuentes(
             consulta, documentos, modelo_local, castellano=castellano, imagenes=imagenes_disp,
         )
@@ -394,39 +386,11 @@ def _registrar_consulta_historial(respuesta: Respuesta) -> None:
 
 @app.post("/chat/respuesta", response_model=Respuesta | ElegirAnio)
 def responder_chat(datos: PreguntaChat):
-    return _responder_chat(datos)
-
-
-def _responder_chat(datos, **opciones):
     _registrar_actividad()
-    resultado = resolver_pregunta(datos, castellano=True, anterior=datos.anterior, **opciones)
+    resultado = resolver_pregunta(datos, castellano=True, anterior=datos.anterior)
     if isinstance(resultado, Respuesta):
         _registrar_consulta_historial(resultado)
     return resultado
-
-
-@app.post("/chat/respuesta/progreso")
-def responder_chat_progreso(datos: PreguntaChat):
-    eventos = Queue()
-
-    def responder():
-        try:
-            resultado = _responder_chat(datos, avisar=lambda fase: eventos.put({"fase": fase}))
-            eventos.put({"resultado": resultado.model_dump(mode="json")})
-        except HTTPException as error:
-            eventos.put({"error": error.detail})
-        except Exception:
-            logging.getLogger(__name__).exception("Error al responder al chat")
-            eventos.put({"error": "No se pudo completar la consulta."})
-        finally:
-            eventos.put(None)
-
-    def emitir():
-        Thread(target=responder, daemon=True).start()
-        for evento in iter(eventos.get, None):
-            yield json.dumps(evento, ensure_ascii=False) + "\n"
-
-    return StreamingResponse(emitir(), media_type="application/x-ndjson")
 
 
 @app.post("/chat/agente", response_model=Respuesta | ElegirAnio)

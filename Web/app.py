@@ -213,7 +213,7 @@ def archivo_local(carpeta, ruta, extension):
     return None
 
 
-def reenviar_chat(ruta, timeout=90, *, streaming=False):
+def reenviar_chat(ruta, timeout=90):
     consulta = f"?{request.query_string.decode()}" if request.query_string else ""
     destino = f"{CHAT_API}/{ruta.lstrip('/')}{consulta}"
     cabeceras = {}
@@ -223,17 +223,6 @@ def reenviar_chat(ruta, timeout=90, *, streaming=False):
     cuerpo = request.get_data() if request.method in ("POST", "PUT") else None
     peticion = urllib.request.Request(destino, data=cuerpo, headers=cabeceras, method=request.method)
     try:
-        if streaming:
-            resp = urllib.request.urlopen(peticion, timeout=timeout)
-
-            def emitir():
-                with resp:
-                    yield from resp
-
-            respuesta = Response(emitir(), status=resp.status, content_type=resp.headers.get("Content-Type"))
-            respuesta.call_on_close(resp.close)
-            respuesta.headers["X-Accel-Buffering"] = "no"
-            return respuesta
         with urllib.request.urlopen(peticion, timeout=timeout) as resp:
             return Response(resp.read(), status=resp.status, content_type=resp.headers.get("Content-Type"))
     except urllib.error.HTTPError as error:
@@ -314,11 +303,6 @@ def chat_anios():
 @app.post("/api/chat/respuesta")
 def chat_respuesta():
     return reenviar_chat("chat/respuesta")
-
-
-@app.post("/api/chat/respuesta/progreso")
-def chat_respuesta_progreso():
-    return reenviar_chat("chat/respuesta/progreso", timeout=180, streaming=True)
 
 
 @app.post("/api/chat/interpretar")
