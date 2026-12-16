@@ -746,6 +746,9 @@ h1, h2 {
 }
 
 .asistente-escribiendo {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
   justify-self: start;
   width: fit-content;
   padding: .85rem 1.05rem;
