@@ -3,7 +3,6 @@ import {cocheDePagina, modeloSinMarca} from "./vehiculo.js";
 
 const porId = id => document.getElementById(id);
 const fotosCocheCache = new Map();
-let temporizadorPresentador = null;
 let consultaFotoId = 0;
 
 window.addEventListener("pagehide", () => {
@@ -27,7 +26,6 @@ export function inicializarAsistente() {
   const raiz = porId("asistente-raiz");
   if (!raiz || raiz.dataset.iniciado) return;
   raiz.dataset.iniciado = "1";
-  clearTimeout(temporizadorPresentador);
 
   const lanzadores = porId("asistente-lanzadores");
   const abrirBtn = porId("asistente-abrir");
@@ -385,13 +383,20 @@ async function operar(accion, mensaje = "") {
 
 function mostrarEscribiendo() {
   const tarjeta = elemento("article", "", "asistente-mensaje asistente-escribiendo");
-  tarjeta.setAttribute("aria-label", "Antonio Lobato está escribiendo");
-  const puntos = elemento("div", "", "escribiendo-puntos");
+  tarjeta.setAttribute("role", "status");
+  const etiqueta = elemento("span", "Pensando");
+  const puntos = elemento("span", "", "escribiendo-puntos");
   puntos.setAttribute("aria-hidden", "true");
   puntos.append(elemento("span"), elemento("span"), elemento("span"));
-  tarjeta.append(puntos);
-  return tarjeta;
+  tarjeta.append(etiqueta, puntos);
+  return {tarjeta, etiqueta};
 }
+
+const etiquetasFase = {
+  pensando: "Pensando",
+  buscando: "Buscando",
+  escribiendo: "Escribiendo",
+};
 
 const esperar = ms => new Promise(resolver => setTimeout(resolver, ms));
 
@@ -417,24 +422,18 @@ async function escribirProgresivamente(tarjeta, mensaje, activo) {
   mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
 }
 
-function rotarPresentador(lista) {
-  if (!presentadorImg || !lista.length) return;
-  clearTimeout(temporizadorPresentador);
-  let indice = Math.floor(Math.random() * lista.length);
-  presentadorImg.src = lista[indice];
-  if (lista.length < 2) return;
+const fotosPorFase = {
+  quieto: imagenesQuieto[0],
+  buscando: imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando1.webp")),
+  pensando: imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando3.webp")),
+  escribiendo: imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando2.webp")),
+};
 
-  function programarSiguiente() {
-    const esperaMs = 4000 + Math.random() * 3000;
-    temporizadorPresentador = setTimeout(() => {
-      const opciones = lista.map((_, i) => i).filter(i => i !== indice);
-      indice = opciones[Math.floor(Math.random() * opciones.length)];
-      presentadorImg.src = lista[indice];
-      programarSiguiente();
-    }, esperaMs);
+function mostrarFase(fase) {
+  const foto = fotosPorFase[fase] || fotosPorFase.quieto;
+  if (presentadorImg && foto && presentadorImg.getAttribute("src") !== foto) {
+    presentadorImg.src = foto;
   }
-
-  programarSiguiente();
 }
 
 function enviar(texto) {
@@ -448,26 +447,34 @@ function enviar(texto) {
     const pregunta = {rol: "usuario", texto};
     siguiente.mensajes.push(pregunta);
     if (!chat.mensajes.length) mensajesPanel.replaceChildren();
-    const escribiendo = mostrarEscribiendo();
+    const {tarjeta: escribiendo, etiqueta} = mostrarEscribiendo();
+    const actualizarFase = fase => {
+      mostrarFase(fase);
+      const textoFase = etiquetasFase[fase];
+      if (textoFase && etiqueta.textContent !== textoFase) {
+        etiqueta.textContent = textoFase;
+      }
+    };
     mensajesPanel.append(mostrarMensaje(pregunta, false), escribiendo);
     mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
-    rotarPresentador(imagenesPensando);
     try {
-      const respuesta = {rol: "asistente", ...await contestar(siguiente, texto)};
-      rotarPresentador(imagenesQuieto);
+      const respuesta = {rol: "asistente", ...await contestar(siguiente, texto, actualizarFase)};
       siguiente.mensajes.push(respuesta);
       const tarjeta = elemento("article", "", "asistente-mensaje asistente");
       tarjeta.setAttribute("aria-label", "Antonio Lobato");
-      escribiendo.replaceWith(tarjeta);
+      escribiendo.before(tarjeta);
+      actualizarFase("escribiendo");
       await escribirProgresivamente(tarjeta, respuesta, true);
+      escribiendo.remove();
+      mostrarFase("quieto");
       seleccionar(id, await pedir("/conversaciones/" + id, "PUT", siguiente));
       await listarChats();
       if (!panel.hidden) campo.focus({preventScroll: true});
     } catch (error) {
-      rotarPresentador(imagenesQuieto);
       mostrarChat();
       throw error;
     } finally {
+      mostrarFase("quieto");
       escribiendo.remove();
     }
   });

@@ -24,6 +24,44 @@ export async function pedir(ruta, metodo = "GET", datos) {
   return cuerpo;
 }
 
+async function pedirRespuesta(datos, mostrarFase) {
+  const respuesta = await fetch("/api/chat/respuesta/progreso", {
+    method: "POST",
+    headers: {"X-Chat-Session": sesion, "Content-Type": "application/json"},
+    body: JSON.stringify(datos),
+  });
+  if (respuesta.status === 404 || respuesta.status === 405) {
+    return pedir("/respuesta", "POST", datos);
+  }
+  if (!respuesta.ok || !respuesta.body) {
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    throw new Error(typeof cuerpo.detail === "string" ? cuerpo.detail : "No se pudo completar la consulta.");
+  }
+
+  const lector = respuesta.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pendiente = "";
+  try {
+    while (true) {
+      const {value, done} = await lector.read();
+      if (done) break;
+      pendiente += value;
+      const lineas = pendiente.split("\n");
+      pendiente = lineas.pop();
+      for (const linea of lineas) {
+        if (!linea) continue;
+        const evento = JSON.parse(linea);
+        if (evento.fase) mostrarFase(evento.fase);
+        if (evento.error) throw new Error(evento.error);
+        if (evento.resultado) return evento.resultado;
+      }
+    }
+    throw new Error("Se interrumpió la respuesta del asistente.");
+  } finally {
+    await lector.cancel().catch(() => {});
+    lector.releaseLock();
+  }
+}
+
 let cochesCatalogo;
 
 async function esCatalogo(texto) {
@@ -175,15 +213,17 @@ async function usarCocheMencionado(chat, texto, mencionado) {
   chat.anterior = chat.contexto_ultima || "";
 }
 
-export async function contestar(siguiente, texto) {
+export async function contestar(siguiente, texto, mostrarFase = () => {}) {
   if (await esCatalogo(texto)) {
     const pregunta = texto.replace(/\baudis\b/gi, "Audi");
+    mostrarFase("buscando");
     const datos = await pedir("/catalogo?" + new URLSearchParams({pregunta}));
     return {texto: datos.mensaje, coches: datos.coches};
   }
 
   const coche = siguiente.coche;
   const anterior = {...coche};
+  mostrarFase("pensando");
   const info = await pedir("/interpretar", "POST", {
     mensaje: texto,
     marca: coche.marca || "",
@@ -229,7 +269,7 @@ export async function contestar(siguiente, texto) {
   const pregunta = siguiente.pendiente;
   const seguimiento = /^(?:and\b|y\b|¿y\b|what about\b)/i.test(pregunta);
   const contexto = seguimiento ? siguiente.anterior : "";
-  const r = await pedir("/respuesta", "POST", {pregunta, anterior: contexto, ...coche});
+  const r = await pedirRespuesta({pregunta, anterior: contexto, ...coche}, mostrarFase);
   if (r.estado === "elegir_anio") {
     siguiente.eligiendo = true;
     return {texto: "Hay manuales de varios años. ¿Cuál es el tuyo?", anios: r.anios};
