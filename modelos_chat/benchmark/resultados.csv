@@ -1,17 +1,17 @@
-metrica                         , Qwen4-35B-A3B-UD-Q4_K_XL, Inkling-2-Mini-UD-Q4_K_XL, Ornith-1.5-9B-Q8_0, Muse-Glimmer-30B-UD-Q6_K_XL, K2-Horizon-MoVA-36B-A4B-Q5_0, GLM-4.7-Flash-Q5_K_M, gemma-4-26B-A4B-it-UD-Q6_K_XL, Mistral-Small-3.1-24B-Instruct-2503-UD-Q6_K_XL
-% correctas (2)                 , N/A                     , N/A                      , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-% no lo sabe (1)                , N/A                     , N/A                      , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-% incorrectas (0)               , N/A                     , N/A                      , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-% sin alucinar (1 o 2)          , N/A                     , N/A                      , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Comprension media               , N/A                     , N/A                      , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Puntos comprension              , N/A                     , N/A                      , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-% correctas (sin autoeval)      , N/A                     , N/A                      , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Comprension media (sin autoeval), N/A                     , N/A                      , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Tokens/s medio                  , 112.24 tok/s            , 82.09 tok/s              , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Primer token (TTFT)             , 0.49 s                  , 4.48 s                   , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Vram media                      , 22.99 GB                , 16.99 GB                 , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Vram pico                       , 23.00 GB                , 17.00 GB                 , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Velocidad media                 , 1.68 s/resp             , 5.70 s/resp              , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Tiempo de ejecucion             , 1801.18 s               , 5845.32 s                , N/A               , N/A                        , N/A                         , N/A                 , N/A                          , N/A
-Respondidas                     , 1000/1000               , 996/1000                 , 0/1000            , 0/1000                     , 0/1000                      , 0/1000              , 0/1000                       , 0/1000
-Evaluaciones                    , 0                       , 0                        , 0                 , 0                          , 0                           , 0                   , 0                            , 0
+metrica,Qwen4-35B-A3B-UD-Q4_K_XL,Inkling-2-Mini-UD-Q4_K_XL,Ornith-1.5-9B-Q8_0,Muse-Glimmer-30B-UD-Q6_K_XL,K2-Horizon-MoVA-36B-A4B-Q5_0,GLM-4.7-Flash-Q5_K_M,gemma-4-26B-A4B-it-UD-Q6_K_XL,Mistral-Small-3.1-24B-Instruct-2503-UD-Q6_K_XL
+% correctas (2),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+% no lo sabe (1),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+% incorrectas (0),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+% sin alucinar (1 o 2),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+Comprension media,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+Puntos comprension,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+% correctas (sin autoeval),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+Comprension media (sin autoeval),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+Tokens/s medio,112.24 tok/s,82.09 tok/s,72.80 tok/s,N/A,N/A,N/A,N/A,N/A
+Primer token (TTFT),0.49 s,4.48 s,2.83 s,N/A,N/A,N/A,N/A,N/A
+Vram media,22.99 GB,16.99 GB,8.58 GB,N/A,N/A,N/A,N/A,N/A
+Vram pico,23.00 GB,17.00 GB,8.58 GB,N/A,N/A,N/A,N/A,N/A
+Velocidad media,1.68 s/resp,5.70 s/resp,4.17 s/resp,N/A,N/A,N/A,N/A,N/A
+Tiempo de ejecucion,1801.18 s,5845.32 s,4289.49 s,N/A,N/A,N/A,N/A,N/A
+Respondidas,1000/1000,996/1000,1000/1000,0/1000,0/1000,0/1000,0/1000,0/1000
+Evaluaciones,0,0,0,0,0,0,0,0

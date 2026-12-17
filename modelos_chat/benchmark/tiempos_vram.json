@@ -42,5 +42,16 @@
     "muestras_tps": 1004,
     "vram_media": 16.9876937562251,
     "vram_pico": 17.0
+  },
+  "Ornith-1.5-9B-Q8_0": {
+    "tiempo_ejecucion": 4289.491822968004,
+    "muestras": 1000,
+    "velocidad_media": 4.167770123234484,
+    "ttft_medio": 2.827959793535061,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 72.79769714212492,
+    "muestras_tps": 1000,
+    "vram_media": 8.580541015625,
+    "vram_pico": 8.58203125
   }
 }

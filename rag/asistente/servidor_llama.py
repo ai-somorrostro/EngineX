@@ -184,6 +184,10 @@ def _abrir_peticion_llama(modelo, mensajes, *, formato=None, temperature=0, num_
         cuerpo["stream"] = True
         cuerpo["stream_options"] = {"include_usage": True}
     if formato is not None:
+        # Las respuestas REST esperan JSON; reservar la salida para ese JSON
+        # evita que el razonamiento consuma toda la cuota de generación.
+        if not stream:
+            cuerpo["chat_template_kwargs"] = {"enable_thinking": False}
         cuerpo["response_format"] = {
             "type": "json_schema",
             "json_schema": {"name": "respuesta", "strict": True, "schema": formato},
