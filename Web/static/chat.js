@@ -679,6 +679,7 @@ function confirmarBorradoChat() {
     confirmarBtn?.addEventListener("click", alConfirmar);
     dialogo.returnValue = "cancelar";
     dialogo.showModal();
+    cancelarBtn?.focus({preventScroll: true});
   });
 }
 
