@@ -57,6 +57,7 @@ export function inicializarAsistente() {
   };
   const imagenesQuieto = leerFotos("quieto");
   const imagenesPensando = leerFotos("pensando");
+  const imagenesHablando = leerFotos("hablando");
 const chatVacio = () => ({
   titulo: "",
   mensajes: [],
@@ -169,16 +170,50 @@ function mostrarFuentes(tarjeta, fuentes) {
   lista.setAttribute("aria-label", "Fuentes consultadas");
   for (const fuente of fuentes) {
     const li = elemento("li");
-    const link = enlace(fuente.url, "", "/manuales/", iconoPdf());
     const etiqueta = `${fuente.manual}, página ${fuente.pagina} en PDF`;
-    link.setAttribute("aria-label", `${etiqueta} (abre en otra pestaña)`);
-    link.title = etiqueta;
-    li.append(link);
+    const textoPag = fuente.pagina != null ? `p. ${fuente.pagina}` : "PDF";
+    const tieneUrl = typeof fuente.url === "string" && fuente.url.startsWith("/manuales/");
+    const nodo = tieneUrl
+      ? enlace(fuente.url, textoPag, "/manuales/", iconoPdf())
+      : (() => {
+          const span = elemento("span", "", "asistente-fuente-etiqueta");
+          span.append(iconoPdf(), elemento("span", textoPag));
+          return span;
+        })();
+    nodo.setAttribute("aria-label", tieneUrl ? `${etiqueta} (abre en otra pestaña)` : etiqueta);
+    nodo.title = etiqueta;
+    li.append(nodo);
     lista.append(li);
   }
   const bloque = elemento("div", "", "asistente-fuentes-bloque");
   bloque.append(elemento("span", "Fuentes:", "asistente-fuentes-titulo"), lista);
   tarjeta.append(bloque);
+}
+
+function mostrarEvidencias(tarjeta, mensaje) {
+  const fuentes = mensaje.recuperados?.length ? mensaje.recuperados : mensaje.fuentes;
+  if (!fuentes?.length || !fuentes.some(fuente => fuente.fragmento)) return;
+  const panel = elemento("details");
+  panel.append(elemento("summary", "Ver evidencias del manual"));
+  panel.append(elemento("p",
+    "Las marcas [F1], [F2]… indican qué fragmento se cita. " +
+    "La puntuación ordena los resultados de esta búsqueda. No es un porcentaje de certeza."));
+  for (const fuente of fuentes) {
+    if (!fuente.fragmento) continue;
+    const bloque = elemento("details");
+    const numero = fuente.numero == null ? "" : `[F${fuente.numero}] · `;
+    const estado = fuente.numero == null ? "" : fuente.citada ? " · citada" : " · recuperada";
+    const puntuacion = Number.isFinite(fuente.puntuacion)
+      ? ` · puntuación ${fuente.puntuacion.toFixed(3)}` : "";
+    bloque.append(elemento("summary",
+      `${numero}${fuente.manual} · p. ${fuente.pagina}${estado}${puntuacion}`));
+    bloque.append(elemento("blockquote", fuente.fragmento));
+    if (fuente.url?.startsWith("/manuales/")) {
+      bloque.append(enlace(fuente.url, "Comprobar en el PDF", "/manuales/", iconoPdf()));
+    }
+    panel.append(bloque);
+  }
+  tarjeta.append(panel);
 }
 
 function mostrarExtrasMensaje(tarjeta, mensaje, activo) {
@@ -203,6 +238,7 @@ function mostrarExtrasMensaje(tarjeta, mensaje, activo) {
   }
 
   if (mensaje.fuentes?.length) mostrarFuentes(tarjeta, mensaje.fuentes);
+  mostrarEvidencias(tarjeta, mensaje);
 
   if (mensaje.manual_url) {
     const link = enlace(mensaje.manual_url, "Abrir el manual completo", "/manuales/", iconoPdf());
@@ -381,30 +417,42 @@ async function operar(accion, mensaje = "") {
   }
 }
 
-function mostrarEscribiendo() {
-  const tarjeta = elemento("article", "", "asistente-mensaje asistente-escribiendo");
+function mostrarEscribiendo(enLinea = false) {
+  const clase = enLinea
+    ? "asistente-mensaje asistente asistente-progreso"
+    : "asistente-mensaje asistente-escribiendo";
+  const tarjeta = elemento("article", "", clase);
   tarjeta.setAttribute("role", "status");
-  const etiqueta = elemento("span", "Pensando");
+  if (enLinea) tarjeta.setAttribute("aria-label", "Antonio Lobato");
+
+  const cabecera = elemento("div", "", "asistente-progreso-cabecera");
+  const etiqueta = elemento("span", "Leyendo tu pregunta");
   const puntos = elemento("span", "", "escribiendo-puntos");
   puntos.setAttribute("aria-hidden", "true");
   puntos.append(elemento("span"), elemento("span"), elemento("span"));
-  tarjeta.append(etiqueta, puntos);
-  return {tarjeta, etiqueta};
+  cabecera.append(etiqueta, puntos);
+
+  const pensamientoNodo = elemento("p", "", "asistente-pensamiento");
+  pensamientoNodo.hidden = true;
+
+  tarjeta.append(cabecera, pensamientoNodo);
+  return {tarjeta, etiqueta, pensamientoNodo};
 }
 
 const etiquetasFase = {
   pensando: "Pensando",
-  buscando: "Buscando",
-  escribiendo: "Escribiendo",
+  buscando: "Buscando información",
+  generando: "Escribiendo",
 };
 
 const esperar = ms => new Promise(resolver => setTimeout(resolver, ms));
 
-async function escribirProgresivamente(tarjeta, mensaje, activo) {
+async function escribirProgresivamente(tarjeta, mensaje, activo, alActualizar = null) {
   const texto = mensaje.texto || "";
   if (!texto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     mostrarTexto(tarjeta, texto);
     mostrarExtrasMensaje(tarjeta, mensaje, activo);
+    alActualizar?.();
     return;
   }
   const tokens = texto.match(/\[\[IMG:\/imagenes\/[^\]]+\]\]|\S+\s*|\s+/g) || [texto];
@@ -415,25 +463,55 @@ async function escribirProgresivamente(tarjeta, mensaje, activo) {
     parcial += tokens.slice(i, i + paso).join("");
     tarjeta.replaceChildren();
     mostrarTexto(tarjeta, parcial, figurasCache);
-    mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
+    if (tarjeta.classList.contains("asistente-bocadillo-activo")) {
+      tarjeta.scrollTop = tarjeta.scrollHeight;
+    } else {
+      mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
+    }
+    alActualizar?.();
     await esperar(22);
   }
   mostrarExtrasMensaje(tarjeta, mensaje, activo);
-  mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
+  if (tarjeta.classList.contains("asistente-bocadillo-activo")) {
+    tarjeta.scrollTop = tarjeta.scrollHeight;
+  } else {
+    mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
+  }
+  alActualizar?.();
 }
 
 const fotosPorFase = {
   quieto: imagenesQuieto[0],
-  buscando: imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando1.webp")),
   pensando: imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando3.webp")),
-  escribiendo: imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando2.webp")),
+  buscando: imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando1.webp")),
+  generando: imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando2.webp")),
+  escribiendo: imagenesHablando[0] || imagenesPensando.find(ruta => ruta.endsWith("/lobato-pensando2.webp")),
 };
 
 function mostrarFase(fase) {
   const foto = fotosPorFase[fase] || fotosPorFase.quieto;
-  if (presentadorImg && foto && presentadorImg.getAttribute("src") !== foto) {
+  if (!presentador || !presentadorImg || !foto || presentadorImg.getAttribute("src") === foto) return;
+  presentador.querySelectorAll(".asistente-presentador-saliente").forEach(el => el.remove());
+
+  if (
+    presentador.classList.contains("asistente-presentador")
+    && presentadorImg.animate
+    && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    const anterior = presentadorImg.cloneNode();
+    anterior.classList.add("asistente-presentador-saliente");
+    anterior.setAttribute("aria-hidden", "true");
+    presentador.append(anterior);
     presentadorImg.src = foto;
+    const animacion = anterior.animate(
+      [{opacity: 1}, {opacity: 0}],
+      {duration: 240, easing: "ease-out", fill: "forwards"}
+    );
+    animacion.finished.catch(() => {}).finally(() => anterior.remove());
+    return;
   }
+
+  presentadorImg.src = foto;
 }
 
 function enviar(texto) {
@@ -447,25 +525,43 @@ function enviar(texto) {
     const pregunta = {rol: "usuario", texto};
     siguiente.mensajes.push(pregunta);
     if (!chat.mensajes.length) mensajesPanel.replaceChildren();
-    const {tarjeta: escribiendo, etiqueta} = mostrarEscribiendo();
-    const actualizarFase = fase => {
-      mostrarFase(fase);
-      const textoFase = etiquetasFase[fase];
+
+    const enPagina = !abrirBtn && presentador?.classList.contains("asistente-presentador");
+    const {tarjeta: escribiendo, etiqueta, pensamientoNodo} = mostrarEscribiendo(enPagina);
+    const actualizarFase = (fase, detalle, pensamiento = "") => {
+      const faseProgreso = fase === "escribiendo" ? "generando" : fase;
+      mostrarFase(faseProgreso);
+      const textoFase = detalle || etiquetasFase[faseProgreso];
       if (textoFase && etiqueta.textContent !== textoFase) {
         etiqueta.textContent = textoFase;
       }
+      if (pensamiento) {
+        pensamientoNodo.textContent = pensamiento;
+        pensamientoNodo.hidden = false;
+      } else if (fase === "buscando") {
+        pensamientoNodo.hidden = true;
+      }
+      mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
     };
+
     mensajesPanel.append(mostrarMensaje(pregunta, false), escribiendo);
     mensajesPanel.scrollTop = mensajesPanel.scrollHeight;
     try {
       const respuesta = {rol: "asistente", ...await contestar(siguiente, texto, actualizarFase)};
       siguiente.mensajes.push(respuesta);
-      const tarjeta = elemento("article", "", "asistente-mensaje asistente");
-      tarjeta.setAttribute("aria-label", "Antonio Lobato");
-      escribiendo.before(tarjeta);
-      actualizarFase("escribiendo");
+      let tarjeta = escribiendo;
+      if (enPagina) {
+        tarjeta.classList.remove("asistente-progreso");
+        tarjeta.removeAttribute("role");
+        tarjeta.replaceChildren();
+      } else {
+        tarjeta = elemento("article", "", "asistente-mensaje asistente");
+        tarjeta.setAttribute("aria-label", "Antonio Lobato");
+        escribiendo.before(tarjeta);
+        escribiendo.remove();
+      }
+      mostrarFase("escribiendo");
       await escribirProgresivamente(tarjeta, respuesta, true);
-      escribiendo.remove();
       mostrarFase("quieto");
       seleccionar(id, await pedir("/conversaciones/" + id, "PUT", siguiente));
       await listarChats();
@@ -475,7 +571,9 @@ function enviar(texto) {
       throw error;
     } finally {
       mostrarFase("quieto");
-      escribiendo.remove();
+      if (escribiendo.classList.contains("asistente-escribiendo") || escribiendo.classList.contains("asistente-progreso")) {
+        escribiendo.remove();
+      }
     }
   });
 }
@@ -554,10 +652,149 @@ nuevo.addEventListener("click", () => operar(async () => {
   await listarChats();
   campo.focus();
 }));
-borrar?.addEventListener("click", () => {
-  if (ocupado || !confirm("¿Borrar esta conversación y sus mensajes?")) return;
+function confirmarBorradoChat() {
+  const dialogo = porId("asistente-dialogo-borrar");
+  if (!dialogo?.showModal) {
+    return Promise.resolve(confirm("¿Borrar esta conversación y sus mensajes?"));
+  }
+  return new Promise(resolver => {
+    const cancelarBtn = porId("asistente-dialogo-cancelar");
+    const confirmarBtn = porId("asistente-dialogo-confirmar");
+    const cerrar = confirmado => {
+      dialogo.removeEventListener("close", alCerrar);
+      dialogo.removeEventListener("click", alClicFondo);
+      cancelarBtn?.removeEventListener("click", alCancelar);
+      confirmarBtn?.removeEventListener("click", alConfirmar);
+      resolver(confirmado);
+    };
+    const alCerrar = () => cerrar(dialogo.returnValue === "confirmar");
+    const alCancelar = () => dialogo.close("cancelar");
+    const alConfirmar = () => dialogo.close("confirmar");
+    const alClicFondo = evento => {
+      if (evento.target === dialogo) dialogo.close("cancelar");
+    };
+    dialogo.addEventListener("close", alCerrar);
+    dialogo.addEventListener("click", alClicFondo);
+    cancelarBtn?.addEventListener("click", alCancelar);
+    confirmarBtn?.addEventListener("click", alConfirmar);
+    dialogo.returnValue = "cancelar";
+    dialogo.showModal();
+  });
+}
+
+function desintegrarConversacion() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return Promise.resolve();
+  }
+  const panelRect = panel.getBoundingClientRect();
+  const mensajesRect = mensajesPanel.getBoundingClientRect();
+  const visibles = Array.from(mensajesPanel.querySelectorAll(".asistente-mensaje, .asistente-bienvenida"))
+    .filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.bottom > mensajesRect.top && r.top < mensajesRect.bottom;
+    });
+  if (!visibles.length) return Promise.resolve();
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "asistente-polvo-canvas";
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.max(1, Math.round(panelRect.width * dpr));
+  canvas.height = Math.max(1, Math.round(panelRect.height * dpr));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return Promise.resolve();
+  ctx.scale(dpr, dpr);
+  panel.append(canvas);
+
+  const particulas = [];
+  const paletaUsuario = ["#100f0f", "#24211f", "#494441", "#8d8882"];
+  const paletaAsistente = ["#f3f1ec", "#dad6ce", "#b7b2aa", "#5d5954", "#b2261b"];
+
+  visibles.forEach((el, indice) => {
+    const r = el.getBoundingClientRect();
+    const top = Math.max(r.top, mensajesRect.top);
+    const bottom = Math.min(r.bottom, mensajesRect.bottom);
+    const alto = Math.max(1, bottom - top);
+    const ancho = Math.max(1, r.width);
+    const esUsuario = el.classList.contains("usuario");
+    const paleta = esUsuario ? paletaUsuario : paletaAsistente;
+    const cantidad = Math.min(420, Math.max(110, Math.round((ancho * alto) / 145)));
+    const desfaseBase = indice * 55;
+
+    el.animate(
+      [
+        {opacity: 1, filter: "blur(0px)", transform: "translate(0, 0)"},
+        {opacity: 0, filter: "blur(5px)", transform: "translate(22px, -16px)"},
+      ],
+      {duration: 560, delay: desfaseBase, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards"}
+    );
+
+    for (let i = 0; i < cantidad; i++) {
+      const fx = Math.random();
+      const fy = Math.random();
+      const x = r.left - panelRect.left + fx * ancho;
+      const y = top - panelRect.top + fy * alto;
+      const angulo = -0.35 + (Math.random() - 0.5) * 0.85;
+      const velocidad = 0.7 + Math.random() * 2.1;
+      particulas.push({
+        x,
+        y,
+        vx: Math.cos(angulo) * velocidad + 0.55,
+        vy: Math.sin(angulo) * velocidad - 0.45,
+        radio: 1 + Math.random() * 2.4,
+        color: paleta[Math.floor(Math.random() * paleta.length)],
+        delay: desfaseBase + fx * 340 + Math.random() * 90,
+        vida: 640 + Math.random() * 380,
+      });
+    }
+  });
+
+  return new Promise(resolver => {
+    const inicio = performance.now();
+    const cuadro = ahora => {
+      const transcurrido = ahora - inicio;
+      ctx.clearRect(0, 0, panelRect.width, panelRect.height);
+      let activas = 0;
+
+      for (const p of particulas) {
+        const edad = transcurrido - p.delay;
+        if (edad < 0) {
+          activas++;
+          continue;
+        }
+        const t = edad / p.vida;
+        if (t >= 1) continue;
+        activas++;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 1.015;
+        p.vy -= 0.025;
+        ctx.globalAlpha = Math.max(0, 1 - t * t);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radio * (1 - t * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (activas > 0 && transcurrido < 1600) {
+        requestAnimationFrame(cuadro);
+      } else {
+        canvas.remove();
+        resolver();
+      }
+    };
+    requestAnimationFrame(cuadro);
+  });
+}
+
+borrar?.addEventListener("click", async () => {
+  if (ocupado) return;
+  const confirmado = await confirmarBorradoChat();
+  if (!confirmado) return;
   operar(async () => {
-    await pedir("/conversaciones/" + id, "DELETE");
+    await Promise.all([
+      desintegrarConversacion(),
+      pedir("/conversaciones/" + id, "DELETE"),
+    ]);
     seleccionar(nuevoId(), chatVacio());
     toggleHistorial(false);
     await listarChats();
@@ -575,7 +812,6 @@ raiz.addEventListener("enginex:navegado", () => {
 });
 
 actualizarCabecera();
-rotarPresentador(imagenesQuieto);
 if (!abrirBtn) {
   iniciarConversaciones();
 } else if (sessionStorage.getItem("enginex.chat.abierto") === "1") {

@@ -52,7 +52,7 @@ def _fotos_lobato(estado):
     carpeta = os.path.join(app.static_folder, "lobato", estado)
     if not os.path.isdir(carpeta):
         return []
-    extensiones = (".png", ".jpg", ".jpeg", ".webp", ".avif")
+    extensiones = (".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif")
     return sorted(
         f"/static/lobato/{estado}/{nombre}"
         for nombre in os.listdir(carpeta)
@@ -65,6 +65,7 @@ def datos_lobato():
     return {
         "lobato_quieto": _fotos_lobato("quieto"),
         "lobato_pensando": _fotos_lobato("pensando"),
+        "lobato_hablando": _fotos_lobato("hablando"),
     }
 
 
