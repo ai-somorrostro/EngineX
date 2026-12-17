@@ -23,6 +23,10 @@ fi
 
 KIBANA_URL="${KIBANA_URL:-http://127.0.0.1:5601}"
 CURL=(curl -sS -H 'kbn-xsrf: true' -H 'Content-Type: application/json')
+if [[ "$KIBANA_URL" == https://* ]]; then
+  ca="${KIBANA_CA_CERT:-${ES_CA_CERT:-}}"
+  if [[ -n "$ca" ]]; then CURL+=(--cacert "$ca"); fi
+fi
 if [[ -n "${KIBANA_USER:-}" ]]; then
   CURL+=(-u "$KIBANA_USER:${KIBANA_LOGIN_PASSWORD:-${KIBANA_PASSWORD:-}}")
 fi

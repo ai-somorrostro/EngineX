@@ -13,6 +13,10 @@ fi
 
 KIBANA_URL="${URL_SOLICITADA:-${KIBANA_URL:-http://127.0.0.1:5601}}"
 CURL=(curl -sS --connect-timeout 5 --max-time 30 -H 'kbn-xsrf: true' -H 'Content-Type: application/json')
+if [[ "$KIBANA_URL" == https://* ]]; then
+  ca="${KIBANA_CA_CERT:-${ES_CA_CERT:-}}"
+  if [[ -n "$ca" ]]; then CURL+=(--cacert "$ca"); fi
+fi
 if [[ -n "${KIBANA_USER:-}" ]]; then
   CURL+=(-u "$KIBANA_USER:${KIBANA_LOGIN_PASSWORD:-${KIBANA_PASSWORD:-}}")
 fi
@@ -171,3 +175,7 @@ crear_regla 'EngineX - Sin logs de scraping' \
 
 crear_regla 'EngineX - Metricbeat sin datos' \
   '{"index":["metricbeat-*"],"timeField":"@timestamp","aggType":"count","groupBy":"all","threshold":[1],"thresholdComparator":"<","timeWindowSize":5,"timeWindowUnit":"m"}'
+
+# Aviso inmediato si aparece una línea que no se ha podido interpretar.
+crear_regla 'EngineX - Error de formato del scraper' \
+  '{"index":["enginex-scraping-errores-*"],"timeField":"@timestamp","aggType":"count","groupBy":"all","threshold":[0],"thresholdComparator":">","timeWindowSize":30,"timeWindowUnit":"m"}'
