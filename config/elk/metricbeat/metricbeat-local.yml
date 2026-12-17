@@ -7,20 +7,16 @@ metricbeat.config.modules:
 metricbeat.modules:
   - module: system
     period: 10s
+    cpu.metrics: [percentages, normalized_percentages]
     metricsets:
       - cpu
       - load
       - memory
       - network
-      - process
-      - process_summary
       - filesystem
       - fsstat
       - diskio
       - uptime
-    process.include_top_n:
-      by_cpu: 5
-      by_memory: 5
     filesystem.ignore_types:
       - nsfs
       - tmpfs

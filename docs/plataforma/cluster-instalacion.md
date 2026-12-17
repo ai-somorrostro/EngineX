@@ -6,6 +6,8 @@ tiene que coincidir con `config/elk/elasticsearch/distribuido/node-N.yml`.
 
 ## 1. Crear la VM
 
+Consulta [Preparar las tres VMs](preparar-vms.md) para crear las máquinas y comprobar SSH.
+
 En VirtualBox, para cada portátil:
 
 | Ajuste | Valor |
@@ -29,7 +31,7 @@ Anota las tres IPs en el `.env` del portátil que ejecuta Kibana y Logstash:
 NODE1_IP=10.0.0.11
 NODE2_IP=10.0.0.12
 NODE3_IP=10.0.0.13
-ES_HOSTS=https://10.0.0.11:9200,https://10.0.0.12:9200,https://10.0.0.13:9200
+ES_HOSTS='["https://10.0.0.11:9200","https://10.0.0.12:9200","https://10.0.0.13:9200"]'
 ```
 
 ## 2. Preparar el sistema
@@ -41,7 +43,7 @@ sudo apt update && sudo apt upgrade -y
 sudo apt install -y curl unzip openjdk-21-jre-headless
 
 # Elasticsearch necesita este límite, no el de por defecto.
-echo 'vm.max_map_count=262144' | sudo tee /etc/sysctl.d/99-elastic.conf
+echo 'vm.max_map_count=1048576' | sudo tee /etc/sysctl.d/99-elastic.conf
 sudo sysctl --system
 
 # Usuario sin login y carpetas de datos y logs.
@@ -86,8 +88,9 @@ scp config/elk/elasticsearch/distribuido/node-1.yml \
 scp config/elk/elasticsearch/distribuido/heap.options \
   usuario@$NODE1_IP:/tmp/heap.options
 
-scp -r certs-distribuido/node-1 certs-distribuido/ca \
-  usuario@$NODE1_IP:/tmp/certs/
+ssh "usuario@$NODE1_IP" 'umask 077; mkdir -p ~/enginex-certs/ca ~/enginex-certs/node-1'
+scp certs-distribuido/ca/ca.crt "usuario@$NODE1_IP:~/enginex-certs/ca/"
+scp certs-distribuido/node-1/node-1.{crt,key} "usuario@$NODE1_IP:~/enginex-certs/node-1/"
 ```
 
 En la VM:
@@ -97,7 +100,8 @@ sudo cp /tmp/elasticsearch.yml /usr/share/elasticsearch/config/elasticsearch.yml
 sudo mkdir -p /usr/share/elasticsearch/config/jvm.options.d
 sudo cp /tmp/heap.options /usr/share/elasticsearch/config/jvm.options.d/heap.options
 sudo mkdir -p /usr/share/elasticsearch/config/certs
-sudo cp -r /tmp/certs/* /usr/share/elasticsearch/config/certs/
+sudo cp -r ~/enginex-certs/. /usr/share/elasticsearch/config/certs/
+sudo chmod 0600 /usr/share/elasticsearch/config/certs/node-1/node-1.key
 sudo chown -R elasticsearch:elasticsearch /usr/share/elasticsearch/config
 ```
 
@@ -169,7 +173,7 @@ Antes del primer arranque, descomenta `cluster.initial_master_nodes` en los
 cluster.initial_master_nodes: ["node-1", "node-2", "node-3"]
 ```
 
-Arranca los tres en menos de un minuto para que se elijan master:
+Arranca los tres y espera a que se elija un nodo maestro:
 
 ```sh
 sudo systemctl start elasticsearch
@@ -197,12 +201,14 @@ antiguos puede intentar crear un clúster nuevo.
 
 ## 8. Kibana y Logstash en el portátil
 
+Antes del arranque, configura la contraseña de `kibana_system` en el clúster con la API de usuarios de Elasticsearch. Usa el mismo valor en `KIBANA_PASSWORD`. Genera y configura `LOGSTASH_API_KEY` como indica el siguiente apartado.
+
 En el portátil de Erlaitz, con el `.env` rellenado:
 
 ```sh
 bash scripts/plataforma/cluster/comprobar_conectividad.sh
-docker compose --profile distribuido up -d kibana-distribuido logstash-distribuido
-docker compose --profile distribuido ps
+docker compose -f docker-compose.plataforma.yml --profile distribuido up -d kibana-distribuido logstash-distribuido
+docker compose -f docker-compose.plataforma.yml --profile distribuido ps
 ```
 
 Kibana queda en `http://127.0.0.1:5601` y Logstash en `8080`/`9600`. No
@@ -221,10 +227,14 @@ bash scripts/plataforma/cargar_ilm.sh
 bash scripts/plataforma/crear_api_keys.sh
 ```
 
-Después, copia las claves a `.env` y reinicia Logstash distribuido. El detalle
+Después, copia las claves de cada servicio a su configuración y arranca Logstash distribuido. El detalle
 está en [api-keys.md](api-keys.md).
 
-## 10. Problemas habituales
+## 10. Metricbeat y verificación
+
+Sigue [la instalación de Metricbeat por VM](metricbeat.md#instalación-en-una-vm). Comprueba que Kibana muestra los tres hosts antes de ejecutar el [procedimiento de alta disponibilidad](ha.md).
+
+## 11. Problemas habituales
 
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |

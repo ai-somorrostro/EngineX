@@ -89,7 +89,13 @@ docker run --rm --user root \
 
 echo
 echo "Certificados generados en $SALIDA"
-for nodo in node-1 node-2 node-3; do
+for i in 1 2 3; do
+  nodo="node-$i"
+  variable="NODE${i}_IP"
+  if ! openssl x509 -in "$SALIDA/$nodo/$nodo.crt" -noout -checkip "${!variable}"; then
+    echo "El certificado de $nodo no corresponde a ${!variable}. Genera en otro directorio con CERTS_DISTRIBUIDO." >&2
+    exit 1
+  fi
   echo "== $nodo =="
   openssl x509 -in "$SALIDA/$nodo/$nodo.crt" -noout -subject -ext subjectAltName
 done
@@ -99,5 +105,5 @@ echo "Copia cada carpeta a su VM y la CA a las tres, dentro de"
 echo "\$ES_HOME/config/certs/. Consulta docs/plataforma/cluster-instalacion.md."
 echo
 echo "Para Kibana, añade a .env la lista de hosts:"
-printf 'ES_HOSTS=https://%s:9200,https://%s:9200,https://%s:9200\n' \
+printf "ES_HOSTS='[\"https://%s:9200\",\"https://%s:9200\",\"https://%s:9200\"]'\n" \
   "$NODE1_IP" "$NODE2_IP" "$NODE3_IP"

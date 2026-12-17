@@ -1,0 +1,9 @@
+node.name: g6-logstash-kibana
+path.data: /var/lib/logstash
+path.logs: /var/log/logstash
+api.http.host: 127.0.0.1
+api.http.port: 9600
+queue.type: persisted
+queue.max_bytes: 256mb
+pipeline.ecs_compatibility: v8
+dead_letter_queue.enable: true

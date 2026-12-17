@@ -1,15 +1,18 @@
+from __future__ import annotations
+
 from functools import lru_cache
 import hashlib
 import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
+from typing import TYPE_CHECKING
 
 import polars as pl
-from docling.datamodel.base_models import InputFormat
-from docling.datamodel.pipeline_options import PdfPipelineOptions
-from docling.document_converter import DocumentConverter, PdfFormatOption
 from PIL import Image
+
+if TYPE_CHECKING:
+    from docling.document_converter import DocumentConverter
 
 _CONVERTER_LOCK = Lock()
 
@@ -60,6 +63,10 @@ def clean_pdf_text(text: str) -> str:
 
 @lru_cache(maxsize=2)
 def _build_converter(with_images: bool) -> DocumentConverter:
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.document_converter import DocumentConverter, PdfFormatOption
+
     options = PdfPipelineOptions(
         do_ocr=False,
         generate_picture_images=with_images,
@@ -113,10 +120,13 @@ def csv_sections(path: Path):
         return
 
     df = df.rename({col: col.strip() for col in df.columns})
+    centinelas = {"", "NA", "N/A", "null", "None"}
     df = df.with_columns(
-        pl.when(pl.col(col).str.strip_chars() != "")
-        .then(pl.col(col).str.replace_all(r"\s+", " ").str.strip_chars())
-        .otherwise(None)
+        pl.when(
+            pl.col(col).str.strip_chars().is_in(centinelas)
+        )
+        .then(None)
+        .otherwise(pl.col(col).str.replace_all(r"\s+", " ").str.strip_chars())
         .alias(col)
         for col in df.columns
     )

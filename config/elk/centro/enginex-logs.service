@@ -1,0 +1,6 @@
+[Unit]
+Description=Envio del log de scraping de EngineX
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/g6/bda-g6/sincronizar.sh
+TimeoutStartSec=45

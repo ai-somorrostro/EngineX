@@ -1,4 +1,5 @@
 import base64
+import hmac
 import io
 import json
 import logging
@@ -12,12 +13,12 @@ from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from PIL import Image
 from pydantic import BaseModel, Field, StringConstraints
 
-from modelos_embeding.embedder import liberar_embedder, obtener_embedder
+from modelos_embeding.embedder import embedder_cargado, liberar_embedder, obtener_embedder
 from rag.catalogo import consultar_catalogo
 from rag.conversaciones import router as conversaciones
 from rag.elastic import peticion, url_elasticsearch, url_indice
@@ -35,9 +36,12 @@ from rag.asistente import (
     ejecutar_agente_busqueda,
     interpretar_coche,
     listar_coches,
+    llama_activo,
     llama_pid,
     manuales_del_modelo,
+    pausar_benchmark,
     precargar_modelo,
+    reanudar_benchmark,
     recuperar_documentos,
     responder_con_fuentes,
 )
@@ -69,6 +73,8 @@ class ElegirAnio(BaseModel):
 
 
 class Fuente(BaseModel):
+    numero: int | None = None
+    citada: bool = False
     manual: str
     pagina: int
     url: str | None = None
@@ -80,6 +86,7 @@ class Fuente(BaseModel):
 class Respuesta(Pregunta):
     respuesta: str
     fuentes: list[Fuente]
+    recuperados: list[Fuente] = Field(default_factory=list)
     traza: list[dict] = Field(default_factory=list)
     manual_url: str | None = None
     estado: Literal["respondida", "sin_evidencia", "sin_manual"]
@@ -180,30 +187,42 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
     indice = os.getenv("ELASTIC_INDEX", "enginex-manuales")
     modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
     consulta = datos.pregunta
+    buscando_manual = {
+        "fase": "buscando",
+        "detalle": f"Buscando información del {datos.marca} {datos.modelo}",
+    }
 
     try:
         anio = datos.anio
+        hay_manual = True
         if anio is None or any(c.isdigit() for c in modelo):
-            avisar("buscando")
+            avisar(buscando_manual)
             manuales = manuales_del_modelo(url, indice, marca, modelo)
             if anio is None and len(manuales) > 1:
                 return ElegirAnio(anios=sorted(manuales, reverse=True))
             if anio is None and manuales:
                 anio = next(iter(manuales))
+            hay_manual = anio in manuales
             coincidencias = manuales.get(anio, set())
             if modelo not in coincidencias and len(coincidencias) == 1:
                 modelo = coincidencias.pop()
 
         documentos = []
         traza: list[dict] = []
-        if anio is not None:
+        if anio is not None and hay_manual:
             if castellano:
                 try:
-                    avisar("pensando")
+                    avisar({
+                        "fase": "pensando",
+                        "detalle": "Pensando",
+                        "pensamiento": f"Interpretando consulta: «{datos.pregunta[:110]}»",
+                    })
                     consulta = consulta_en_ingles(datos.pregunta, modelo_local, anterior)
                 except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
-                    raise HTTPException(503, "No se pudo preparar la búsqueda en inglés.") from error
-            avisar("buscando")
+                    logging.getLogger(__name__).warning(
+                        "Traducción fallida (%s); búsqueda con la consulta original", type(error).__name__
+                    )
+            avisar(buscando_manual)
             if datos.agente:
                 documentos, traza, _ = ejecutar_agente_busqueda(
                     consulta, obtener_embedder(), url, indice,
@@ -214,26 +233,62 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
                     consulta, marca, modelo, anio, obtener_embedder(), url, indice,
                 )
             documentos = ampliar_contexto(documentos, url, indice)
+            if documentos:
+                paginas = sorted({int(d["page"]) for d in documentos if d.get("page") is not None})
+                if paginas:
+                    rango = f"{paginas[0]}-{paginas[-1]}" if len(paginas) > 1 else str(paginas[0])
+                    avisar({
+                        "fase": "buscando",
+                        "detalle": f"Leyendo páginas {rango}",
+                    })
     except (URLError, TimeoutError) as error:
         raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
 
     imagenes_disp = _preparar_imagenes(documentos) if documentos else []
     try:
         if documentos:
-            avisar("escribiendo")
-        texto, fuentes = responder_con_fuentes(
-            consulta, documentos, modelo_local, castellano=castellano, imagenes=imagenes_disp,
-        )
+            extracto = " ".join((documentos[0].get("text") or "").split())[:130]
+            avisar({
+                "fase": "escribiendo",
+                "detalle": "Pensando",
+                "pensamiento": f"{extracto}…" if extracto else "",
+            })
+        try:
+            texto, fuentes = responder_con_fuentes(
+                consulta, documentos, modelo_local, castellano=castellano, imagenes=imagenes_disp,
+            )
+        except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
+            if not imagenes_disp:
+                raise
+            logging.getLogger(__name__).warning(
+                "Generación con imágenes fallida (%s); reintento con texto", type(error).__name__
+            )
+            texto, fuentes = responder_con_fuentes(
+                consulta, documentos, modelo_local, castellano=castellano,
+            )
     except (OSError, TimeoutError, ValueError, KeyError, IndexError) as error:
+        logging.getLogger(__name__).warning("Generación fallida (%s)", type(error).__name__)
         raise HTTPException(503, "No se pudo consultar el modelo local.") from error
 
     en_texto = set(re.findall(r"\[\[IMG:([^\]]+)\]\]", texto))
-    mapa_docs = {(d["manual"], d["page"]): d for d in documentos}
+    numeros = {(doc["manual"], doc["page"]): numero
+               for numero, doc in enumerate(documentos, 1)}
+    citadas = {(fuente["manual"], fuente["pagina"]) for fuente in fuentes}
+    recuperados = [
+        Fuente(
+            numero=numero, citada=(doc["manual"], doc["page"]) in citadas,
+            manual=doc["manual"], pagina=doc["page"],
+            url=enlace_manual(doc["manual"], doc["page"]),
+            fragmento=(doc.get("text") or "")[:3600],
+            puntuacion=doc.get("puntuacion"),
+        )
+        for numero, doc in enumerate(documentos, 1)
+    ]
+    numeros_validos = {n for clave, n in numeros.items() if clave in citadas}
+    texto = re.sub(r"\[F(\d+)\]", lambda m: m[0] if int(m[1]) in numeros_validos else "", texto)
     for fuente in fuentes:
-        doc_origen = mapa_docs.get((fuente["manual"], fuente["pagina"]), {})
-        fuente["url"] = enlace_manual(fuente["manual"], fuente["pagina"])
-        fuente["fragmento"] = (doc_origen.get("text") or "")[:600]
-        fuente["puntuacion"] = doc_origen.get("puntuacion")
+        numero = numeros[(fuente["manual"], fuente["pagina"])]
+        fuente.update(recuperados[numero - 1].model_dump())
         fuente["imagenes"] = [
             url_img
             for ruta in imagenes_de_pagina(
@@ -253,6 +308,7 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
         anio=anio,
         respuesta=texto,
         fuentes=fuentes,
+        recuperados=recuperados,
         traza=traza,
         estado=estado,
         manual_url=enlace_manual(documentos[0]["manual"]) if estado == "sin_evidencia" else None,
@@ -278,9 +334,12 @@ def _vigilar_inactividad():
         if not ultimo or cargando:
             continue
         if time.monotonic() - ultimo >= TIMEOUT_INACTIVIDAD_S:
-            if llama_pid() is not None:
+            modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+            if llama_pid() is not None or embedder_cargado() or llama_activo(modelo=modelo):
                 liberar_embedder()
                 descargar_modelo()
+            else:
+                reanudar_benchmark()
             with _ping_lock:
                 if _ultimo_ping == ultimo:
                     _ultimo_ping = 0.0
@@ -297,16 +356,20 @@ def _registrar_actividad():
 
 def _asegurar_modelo_cargado():
     global _cargando_modelo
+    modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+    if embedder_cargado() and llama_activo(modelo=modelo):
+        pausar_benchmark(modelo, esperar=False)
+        return
     with _ping_lock:
-        if llama_pid() is not None or _cargando_modelo:
+        if _cargando_modelo:
             return
         _cargando_modelo = True
 
     def _cargar():
         global _cargando_modelo
         try:
+            pausar_benchmark(modelo, esperar=False)
             obtener_embedder()
-            modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
             try:
                 precargar_modelo(modelo)
             except (OSError, TimeoutError, RuntimeError):
@@ -322,7 +385,8 @@ def _asegurar_modelo_cargado():
 def ping_chat():
     _registrar_actividad()
     _asegurar_modelo_cargado()
-    cargado = (llama_pid() is not None) and (not _cargando_modelo)
+    modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+    cargado = embedder_cargado() and llama_activo(modelo=modelo) and (not _cargando_modelo)
     return {"ok": True, "cargado": cargado, "cargando": _cargando_modelo}
 
 
@@ -340,11 +404,18 @@ def descargar_modelos_chat():
     return {"ok": True}
 
 
+class MensajeHistorial(BaseModel):
+    rol: Literal["usuario", "asistente"]
+    texto: Annotated[str, StringConstraints(max_length=1000)] = ""
+
+
 class InterpretarEntrada(BaseModel):
     mensaje: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     marca: Annotated[str, StringConstraints(max_length=80)] = ""
     modelo: Annotated[str, StringConstraints(max_length=80)] = ""
     anio: int | None = Field(default=None, ge=1900, le=2100)
+    pendiente: Annotated[str, StringConstraints(max_length=1000)] = ""
+    historial: list[MensajeHistorial] = Field(default_factory=list, max_length=10)
 
 
 class InterpretarSalida(BaseModel):
@@ -353,6 +424,9 @@ class InterpretarSalida(BaseModel):
     anio: int | None = None
     sin_anio: bool = False
     es_pregunta: bool = False
+    es_catalogo: bool = False
+    respuesta: str = ""
+    coches: list[dict] = Field(default_factory=list)
 
 
 _catalogo_modelos_cache: dict[str, list[str]] | None = None
@@ -368,15 +442,55 @@ def _catalogo_modelos() -> dict[str, list[str]]:
     return _catalogo_modelos_cache
 
 
+def _consulta_con_vehiculo_explicito(mensaje: str, catalogo: dict[str, list[str]]) -> dict | None:
+    """Resuelve preguntas con un único vehículo escrito de forma inequívoca."""
+    texto = mensaje.casefold()
+    if not re.match(r"^\s*¿?\s*(?:qué|que|cómo|como|cuál|cual|dónde|donde|cuánto|cuanto|what|how|where)\b", texto):
+        return None
+    if re.search(r"\b(?:compar\w*|versus|vs|catálogo|catalogo|listar|ranking|top)\b", texto):
+        return None
+    coincidencias = set()
+    for marca, modelos in catalogo.items():
+        for modelo in modelos:
+            nombre = r"[-\s]*".join(re.escape(p) for p in re.split(r"[-\s]+", modelo.casefold()))
+            patron = rf"(?<!\w){re.escape(marca.casefold())}\s+{nombre}\s+(?:(?:de|del)\s+)?(19\d{{2}}|20\d{{2}}|2100)(?!\w)"
+            for resultado in re.finditer(patron, texto):
+                coincidencias.add((marca, modelo, int(resultado[1])))
+    if len(coincidencias) != 1:
+        return None
+    marca, modelo, anio = coincidencias.pop()
+    return {"marca": marca, "modelo": modelo, "anio": anio, "es_pregunta": True}
+
+
 @app.post("/chat/interpretar", response_model=InterpretarSalida)
 def interpretar_chat(datos: InterpretarEntrada):
     _registrar_actividad()
     modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
     try:
         cat = _catalogo_modelos()
+        vehiculo = _consulta_con_vehiculo_explicito(datos.mensaje, cat)
+        if vehiculo is not None:
+            _asegurar_modelo_cargado()
+            return InterpretarSalida(**vehiculo)
         res = interpretar_coche(
-            datos.mensaje, datos.marca, datos.modelo, datos.anio, cat, modelo_local,
+            datos.mensaje,
+            datos.marca,
+            datos.modelo,
+            datos.anio,
+            cat,
+            modelo_local,
+            pendiente=datos.pendiente,
+            historial=[m.model_dump() for m in datos.historial],
         )
+        if res.get("es_catalogo"):
+            manuales = raiz_manuales()
+            catalogo_res = consultar_catalogo(
+                manuales.parent / "csv",
+                manuales,
+                datos.mensaje,
+                res.get("marca_catalogo", ""),
+            )
+            res["coches"] = catalogo_res.get("coches", [])
     except (URLError, TimeoutError) as error:
         raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
     except (OSError, ValueError, KeyError, IndexError) as error:
@@ -387,9 +501,11 @@ def interpretar_chat(datos: InterpretarEntrada):
 def _registrar_consulta_historial(respuesta: Respuesta) -> None:
     """Guarda la consulta individual en `enginex-historial` para análisis en Kibana."""
     try:
-        peticion(f"{url_historial()}/_doc", "POST", respuesta.model_dump(mode="json"), timeout=5)
-    except (HTTPError, URLError, TimeoutError):
-        pass
+        peticion(f"{url_historial()}/_doc", "POST", respuesta.model_dump(mode="json", exclude={"recuperados"}), timeout=5)
+    except (URLError, OSError, ValueError) as error:
+        logging.getLogger(__name__).warning(
+            "No se pudo guardar una pregunta de EngineX en Elasticsearch (%s)", error
+        )
 
 
 @app.post("/chat/respuesta", response_model=Respuesta | ElegirAnio)
@@ -399,6 +515,7 @@ def responder_chat(datos: PreguntaChat):
 
 def _responder_chat(datos, **opciones):
     _registrar_actividad()
+    pausar_benchmark(os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL), esperar=False)
     resultado = resolver_pregunta(datos, castellano=True, anterior=datos.anterior, **opciones)
     if isinstance(resultado, Respuesta):
         _registrar_consulta_historial(resultado)
@@ -410,8 +527,11 @@ def responder_chat_progreso(datos: PreguntaChat):
     eventos = Queue()
 
     def responder():
+        def emitir_fase(fase):
+            eventos.put(fase if isinstance(fase, dict) else {"fase": fase})
+
         try:
-            resultado = _responder_chat(datos, avisar=lambda fase: eventos.put({"fase": fase}))
+            resultado = _responder_chat(datos, avisar=emitir_fase)
             eventos.put({"resultado": resultado.model_dump(mode="json")})
         except HTTPException as error:
             eventos.put({"error": error.detail})
@@ -449,14 +569,23 @@ def preguntar(datos: Pregunta, respuesta_http: Response):
         respuesta_http.status_code = 200
         return respuesta
     try:
-        guardado = peticion(f"{url_historial()}/_doc?refresh=wait_for", "POST", respuesta.model_dump(mode="json"))
+        guardado = peticion(f"{url_historial()}/_doc?refresh=wait_for", "POST", respuesta.model_dump(mode="json", exclude={"recuperados"}))
     except (URLError, TimeoutError) as error:
         raise HTTPException(503, "No se pudo guardar la consulta en el historial.") from error
     return EntradaHistorial(id=guardado["_id"], **respuesta.model_dump())
 
 
 @app.get("/historial", response_model=list[EntradaHistorial])
-def consultar_historial(limite: Annotated[int, Query(ge=1, le=100)] = 20):
+def consultar_historial(
+    limite: Annotated[int, Query(ge=1, le=100)] = 20,
+    authorization: Annotated[str | None, Header()] = None,
+):
+    token = os.getenv("ENGINEX_HISTORY_ADMIN_TOKEN", "")
+    if not token:
+        raise HTTPException(404, "El historial administrativo está desactivado.")
+    recibido = (authorization or "").encode("utf-8")
+    if not hmac.compare_digest(recibido, ("Bearer " + token).encode("utf-8")):
+        raise HTTPException(403, "Acceso al historial no autorizado.")
     try:
         datos = peticion(f"{url_historial()}/_search", "POST", {
             "size": limite,

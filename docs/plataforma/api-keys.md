@@ -18,8 +18,8 @@ está ignorado por git y **nunca** debe copiarse al repositorio ni a un mensaje.
 | Rol | Para qué | Permisos |
 | --- | --- | --- |
 | `enginex-logstash` | Entrada de documentos y logs | `monitor` + escritura en `enginex-documents*`, `enginex-catalogo*`, `enginex-scraping-logs*` y `enginex-scraping-errores*` |
-| `enginex-asistente` | API del asistente | Lectura de `enginex-manuales*` y `enginex-catalogo*`; lectura y escritura de `enginex-historial*` |
-| `enginex-indexador` | Indexado de manuales y evaluación | Escritura en `enginex-manuales*` y `enginex-evaluacion-*` |
+| `enginex-asistente` | API del asistente | Lectura de `enginex-manuales*` y `enginex-catalogo*`; creación y lectura de preguntas; lectura y escritura de conversaciones |
+| `enginex-indexador` | Indexado de manuales y evaluación | Lectura, escritura y refresco en `enginex-manuales*`; escritura en `enginex-evaluacion-*` |
 | `enginex-desarrolladores` | Consultas y Kibana en desarrollo | Lectura de `enginex-*` |
 | `enginex-metricbeat` | Métricas del sistema | `monitor`, `read_ilm`, `read_pipeline` + `monitor`/`view_index_metadata` en `enginex-*` (solo estadísticas, no documentos) + escritura en `metricbeat-*` y `.monitoring-*` |
 
@@ -63,7 +63,7 @@ Copia las que necesites a `.env`. Las que no se usen pueden quedarse solo en
 
 ### Logstash
 
-`docker-compose.yml` pasa `LOGSTASH_API_KEY` al contenedor y el output la usa:
+`docker-compose.plataforma.yml` pasa `LOGSTASH_API_KEY` al contenedor y el output la usa:
 
 ```ruby
 output {
@@ -94,6 +94,12 @@ export ELASTIC_API_KEY="$(grep '^ELASTIC_API_KEY=' .env.api-keys | cut -d= -f2-)
 export ELASTIC_CA_CERT=certs/ca.crt
 ```
 
+### Indexador y consultas
+El indexador usa `INDEXADOR_API_KEY` en formato `id:api_key` y `ELASTIC_CA_CERT` en su entorno.
+El script de consultas usa `DEV_API_KEY` y `ES_CA_CERT`. En el contenedor de la API,
+configura `ELASTIC_API_CERT_DIR` con el directorio de la CA y
+`ELASTIC_API_CA_CERT` con su ruta dentro de `/run/enginex-elastic`.
+
 ### Kibana
 
 Entra con `elastic` para administrar o con `enginex_dev` / la contraseña de
@@ -102,7 +108,9 @@ Entra con `elastic` para administrar o con `enginex_dev` / la contraseña de
 
 ## Comprobación
 
-Con una clave de `.env.api-keys`:
+Ejecuta `bash scripts/plataforma/probar_api_keys.sh` para comprobar los permisos
+permitidos y denegados sin escribir datos. La [evidencia con TLS](evidencias/bda-seguimiento/api-keys-tls-aislado.txt)
+corresponde a un entorno aislado. Para comprobar una clave de `.env.api-keys`:
 
 ```sh
 CLAVE="$(grep '^DEV_API_KEY=' .env.api-keys | cut -d= -f2-)"

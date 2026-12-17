@@ -1,13 +1,13 @@
 {
   "Qwen4-35B-A3B-UD-Q4_K_XL": {
-    "tiempo_ejecucion": 2138.2254270941485,
+    "tiempo_ejecucion": 1801.183410556987,
     "muestras": 1000,
-    "velocidad_media": 2.0911725749915933,
-    "ttft_medio": 0.7288133748129476,
-    "muestras_ttft": 1000,
-    "tokens_por_seg": 112.81601058521578,
-    "muestras_tps": 1000,
-    "vram_media": 22.991509765625,
+    "velocidad_media": 1.6847817295859568,
+    "ttft_medio": 0.48905166529072447,
+    "muestras_ttft": 2000,
+    "tokens_por_seg": 112.23868958537881,
+    "muestras_tps": 2000,
+    "vram_media": 22.989458984375,
     "vram_pico": 22.99609375
   },
   "inkling-2-mini": {
@@ -31,5 +31,71 @@
     "muestras_tps": 1000,
     "vram_media": 16.96959375,
     "vram_pico": 16.970703125
+  },
+  "Inkling-2-Mini-UD-Q4_K_XL": {
+    "tiempo_ejecucion": 6000.448898164323,
+    "muestras": 1008,
+    "velocidad_media": 5.827105437700603,
+    "ttft_medio": 4.461385125142341,
+    "muestras_ttft": 1008,
+    "tokens_por_seg": 82.0866718915005,
+    "muestras_tps": 1008,
+    "vram_media": 16.98755657862103,
+    "vram_pico": 17.0
+  },
+  "Ornith-1.5-9B-Q8_0": {
+    "tiempo_ejecucion": 4289.491822968004,
+    "muestras": 1000,
+    "velocidad_media": 4.167770123234484,
+    "ttft_medio": 2.827959793535061,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 72.79769714212492,
+    "muestras_tps": 1000,
+    "vram_media": 8.580541015625,
+    "vram_pico": 8.58203125
+  },
+  "Muse-Glimmer-30B-UD-Q6_K_XL": {
+    "tiempo_ejecucion": 26901.934581050184,
+    "muestras": 1000,
+    "velocidad_media": 26.77235582803306,
+    "ttft_medio": 23.024571219538338,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 25.958070959027854,
+    "muestras_tps": 1000,
+    "vram_media": 23.8047578125,
+    "vram_pico": 23.8125
+  },
+  "K2-Horizon-MoVA-36B-A4B-Q5_0": {
+    "tiempo_ejecucion": 6369.079285871936,
+    "muestras": 1000,
+    "velocidad_media": 6.238861667686375,
+    "ttft_medio": 5.133493995481636,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 93.03061203040015,
+    "muestras_tps": 1000,
+    "vram_media": 25.652341796875,
+    "vram_pico": 25.65234375
+  },
+  "GLM-4.7-Flash-Q5_K_M": {
+    "tiempo_ejecucion": 6278.525813986082,
+    "muestras": 1000,
+    "velocidad_media": 6.142357248537009,
+    "ttft_medio": 5.528923311647959,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 124.77028543483222,
+    "muestras_tps": 1000,
+    "vram_media": 20.552732421875,
+    "vram_pico": 20.552734375
+  },
+  "gemma-4-26B-A4B-it-UD-Q6_K_XL": {
+    "tiempo_ejecucion": 5366.465528448112,
+    "muestras": 1000,
+    "velocidad_media": 5.228674328349763,
+    "ttft_medio": 4.62388719302183,
+    "muestras_ttft": 1000,
+    "tokens_por_seg": 116.21601919891604,
+    "muestras_tps": 1000,
+    "vram_media": 22.6015625,
+    "vram_pico": 22.6015625
   }
 }
