@@ -2,7 +2,11 @@
   "cluster": ["monitor"],
   "indices": [
     {
-      "names": ["enginex-manuales*", "enginex-evaluacion-*"],
+      "names": ["enginex-manuales*"],
+      "privileges": ["create_index", "write", "read", "maintenance", "view_index_metadata"]
+    },
+    {
+      "names": ["enginex-evaluacion-*"],
       "privileges": ["create_index", "write", "view_index_metadata"]
     }
   ]

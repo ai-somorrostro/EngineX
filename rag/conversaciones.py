@@ -22,6 +22,8 @@ class Vehiculo(BaseModel):
 
 
 class Cita(BaseModel):
+    numero: int | None = None
+    citada: bool = False
     manual: Texto
     pagina: int
     url: str | None = None
@@ -40,6 +42,7 @@ class Mensaje(BaseModel):
     rol: Literal["usuario", "asistente"]
     texto: Texto
     fuentes: list[Cita] = Field(default_factory=list, max_length=10)
+    recuperados: list[Cita] = Field(default_factory=list, max_length=30)
     manual_url: str | None = None
     anios: list[int] = Field(default_factory=list, max_length=201)
     coches: list[ModeloCatalogo] = Field(default_factory=list, max_length=500)
@@ -114,6 +117,8 @@ def guardar(chat_id: UUID, sesion: Sesion, chat: Chat):
         raise HTTPException(409, "El chat cambió en otra pestaña. Vuelve a abrirlo.")
     chat.revision += 1
     datos = chat.model_dump()
+    for mensaje in datos["mensajes"]:
+        mensaje.pop("recuperados", None)
     elastic(f"{url}?refresh=wait_for&{control}", "PUT", {
         **datos,
         "id": str(chat_id),

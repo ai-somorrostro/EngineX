@@ -1,17 +1,17 @@
-metrica,Qwen4-35B-A3B-UD-Q4_K_XL,inkling-2-mini,qwen3.8-27b
-% correctas (2),93.63% (941/1005),92.14% (926/1005),87.86% (883/1005)
-% no lo sabe (1),6.37% (64/1005),6.17% (62/1005),8.96% (90/1005)
-% incorrectas (0),0.00% (0/1005),1.69% (17/1005),3.18% (32/1005)
-% sin alucinar (1 o 2),100.00%,98.31%,96.82%
-Comprension media,2.86 / 3,1.83 / 3,1.31 / 3
-Puntos comprension,2872 / 3015,1843 / 3015,1315 / 3015
-% correctas (sin autoeval),100.00% (5/5),92.10% (921/1000),87.86% (883/1005)
-Comprension media (sin autoeval),2.60 / 3,1.83 / 3,1.31 / 3
-Tokens/s medio,112.82 tok/s,82.82 tok/s,37.91 tok/s
-Primer token (TTFT),0.73 s,4.41 s,0.52 s
-Vram media,22.99 GB,16.04 GB,16.97 GB
-Vram pico,23.00 GB,16.05 GB,16.97 GB
-Velocidad media,2.09 s/resp,5.62 s/resp,1.97 s/resp
-Tiempo de ejecucion,2138.23 s,5669.44 s,2020.26 s
-Respondidas,1000/1000,992/1000,1000/1000
-Evaluaciones,1005,1005,1005
+metrica,Qwen4-35B-A3B-UD-Q4_K_XL,Inkling-2-Mini-UD-Q4_K_XL,Ornith-1.5-9B-Q8_0,Muse-Glimmer-30B-UD-Q6_K_XL,K2-Horizon-MoVA-36B-A4B-Q5_0,GLM-4.7-Flash-Q5_K_M,gemma-4-26B-A4B-it-UD-Q6_K_XL,Mistral-Small-3.1-24B-Instruct-2503-UD-Q6_K_XL
+% correctas (2),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+% no lo sabe (1),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+% incorrectas (0),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+% sin alucinar (1 o 2),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+Comprension media,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+Puntos comprension,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+% correctas (sin autoeval),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+Comprension media (sin autoeval),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
+Tokens/s medio,112.24 tok/s,82.09 tok/s,72.80 tok/s,25.96 tok/s,93.03 tok/s,124.77 tok/s,116.22 tok/s,N/A
+Primer token (TTFT),0.49 s,4.46 s,2.83 s,23.02 s,5.13 s,5.53 s,4.62 s,N/A
+Vram media,22.99 GB,16.99 GB,8.58 GB,23.80 GB,25.65 GB,20.55 GB,22.60 GB,N/A
+Vram pico,23.00 GB,17.00 GB,8.58 GB,23.81 GB,25.65 GB,20.55 GB,22.60 GB,N/A
+Velocidad media,1.68 s/resp,5.83 s/resp,4.17 s/resp,26.77 s/resp,6.24 s/resp,6.14 s/resp,5.23 s/resp,N/A
+Tiempo de ejecucion,1801.18 s,6000.45 s,4289.49 s,26901.93 s,6369.08 s,6278.53 s,5366.47 s,N/A
+Respondidas,1000/1000,996/1000,1000/1000,1000/1000,997/1000,992/1000,997/1000,0/1000
+Evaluaciones,0,0,0,0,0,0,0,0

@@ -1,0 +1,4 @@
+# Se combina con docker-compose.yml para ejecutar la API contra las VMs.
+services:
+  api:
+    depends_on: !reset {}

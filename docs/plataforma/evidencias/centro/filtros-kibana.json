@@ -1,0 +1,46 @@
+{
+  "utc": "2026-12-17T20:25:36.241014+00:00",
+  "rol": "enginex-paneles",
+  "alias": ".alerts-stack.alerts-default",
+  "permisos": {
+    "read": false,
+    "view_index_metadata": true,
+    "write": false
+  },
+  "field_caps_antes": 403,
+  "field_caps_despues": 200,
+  "campos_disponibles": {
+    "tags": true,
+    "kibana.alert.status": true,
+    "kibana.alert.group.value": false,
+    "kibana.alert.action_group": true
+  },
+  "consulta_conector": {
+    "indice": "enginex-alertas",
+    "query": {
+      "bool": {
+        "filter": [
+          {
+            "term": {
+              "rule_name.keyword": "EngineX - Error de formato del scraper"
+            }
+          },
+          {
+            "term": {
+              "alert_group.keyword": "all documents"
+            }
+          },
+          {
+            "range": {
+              "@timestamp": {
+                "gte": "2026-12-17",
+                "lt": "2026-12-18"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "resultados": 2
+  }
+}

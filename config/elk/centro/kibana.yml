@@ -1,0 +1,17 @@
+server.name: g6-logstash-kibana
+server.host: 192.168.136.204
+server.port: 5601
+server.publicBaseUrl: "https://192.168.136.204:5601"
+server.ssl.enabled: true
+server.ssl.certificate: /etc/kibana/bda/node.crt
+server.ssl.key: /etc/kibana/bda/node.key
+elasticsearch.hosts: ["https://192.168.136.201:9200","https://192.168.136.217:9200","https://192.168.136.203:9200"]
+elasticsearch.username: kibana_system
+elasticsearch.ssl.certificateAuthorities: [/etc/kibana/bda/ca.crt]
+elasticsearch.ssl.verificationMode: full
+xpack.security.secureCookies: true
+telemetry.enabled: false
+# Las contraseñas y las tres claves de cifrado se añaden solo en el servidor.
+
+elasticsearch.requestTimeout: 120000
+elasticsearch.shardTimeout: 90000

@@ -17,12 +17,15 @@ from rag.asistente.llm import (
     descargar_modelo,
     generar_respuesta,
     interpretar_coche,
+    llama_activo,
     llama_pid,
     llamar_llm,
     llamar_llm_con_metricas,
     llamar_ollama,
     parar_llama,
+    pausar_benchmark,
     precargar_modelo,
+    reanudar_benchmark,
     responder_con_fuentes,
 )
 
@@ -41,6 +44,7 @@ __all__ = [
     "generar_respuesta",
     "interpretar_coche",
     "listar_coches",
+    "llama_activo",
     "llama_pid",
     "llamar_llm",
     "llamar_llm_con_metricas",
@@ -48,7 +52,9 @@ __all__ = [
     "manuales_del_modelo",
     "mostrar_catalogo",
     "parar_llama",
+    "pausar_benchmark",
     "precargar_modelo",
+    "reanudar_benchmark",
     "recuperar_documentos",
     "responder_con_fuentes",
 ]

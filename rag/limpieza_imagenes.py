@@ -68,7 +68,7 @@ def _preparar_lote(
     return lote, reqs, descartadas
 
 
-@task(cache_policy=NO_CACHE, task_run_name="lote-global")
+@task(retries=1, retry_delay_seconds=5, cache_policy=NO_CACHE, task_run_name="lote-global")
 def limpiar_lotes_globales(
     items: list[tuple[Path, str, str]],
     model,

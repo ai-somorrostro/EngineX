@@ -88,20 +88,30 @@ def write_markdown(path, target, source, document_id, image_dir, size, overlap):
 
 
 @task(retries=2, retry_delay_seconds=10, cache_policy=NO_CACHE, task_run_name="{path.name}")
-def process_file(path, target, source, document_id, image_dir, size, overlap, producer=None, pool=None) -> int:
+def process_file(path, target, source, document_id, image_dir, size, overlap, producer=None, pool=None, topic=None) -> int:
     logger = get_run_logger()
-    if pool is not None:
-        from rag.run_chunking import write_markdown as _write_markdown
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=target.parent, prefix=".pendiente-", delete=False) as reserva:
+        pendiente = Path(reserva.name)
+    try:
+        if pool is not None:
+            from rag.run_chunking import write_markdown as _write_markdown
 
-        count, chunks_kafka = pool.submit(
-            _write_markdown, path, target, source, document_id, image_dir, size, overlap
-        ).result()
-    else:
-        count, chunks_kafka = write_markdown(path, target, source, document_id, image_dir, size, overlap)
-    sent = 0
-    if producer is not None and chunks_kafka:
-        subcarpeta = target.parent.name if target.parent.name != "markdown" else ""
-        sent = publicar_chunks(producer, chunks_kafka, subcarpeta=subcarpeta)
+            count, chunks_kafka = pool.submit(
+                _write_markdown, path, pendiente, source, document_id, image_dir, size, overlap
+            ).result()
+        else:
+            count, chunks_kafka = write_markdown(
+                path, pendiente, source, document_id, image_dir, size, overlap
+            )
+        sent = 0
+        if producer is not None and chunks_kafka:
+            subcarpeta = target.parent.name if target.parent.name != "markdown" else ""
+            opciones_kafka = {"topic": topic} if topic else {}
+            sent = publicar_chunks(producer, chunks_kafka, subcarpeta=subcarpeta, **opciones_kafka)
+        pendiente.replace(target)
+    finally:
+        pendiente.unlink(missing_ok=True)
     logger.info(f"SUCCESS {path.stem} {count} fragmentos | kafka={sent}")
     return count
 
@@ -136,7 +146,7 @@ def chunking_flow(
         try:
             producer = crear_producer()
         except Exception as error:
-            logger.error(f"Kafka producer: {error}")
+            raise RuntimeError("No se pudo iniciar el productor Kafka") from error
 
     image_dir = None if text_only else data / "images"
     pendientes = []

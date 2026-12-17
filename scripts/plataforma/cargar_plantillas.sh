@@ -18,14 +18,15 @@ if [[ -f "$RAIZ/.env" ]]; then
   set +a
 fi
 
-ES_URL="${ES_URL:-http://127.0.0.1:9200}"
+ES_URL="${ES_URL:-https://127.0.0.1:9200}"
 CURL=(curl -sS -o /tmp/enginex_plantilla_resp.json -w "%{http_code}")
 
 if [[ -n "${ELASTIC_PASSWORD:-}" ]]; then
   CURL+=(-u "elastic:${ELASTIC_PASSWORD}")
 fi
-if [[ -f "$RAIZ/certs/ca.crt" ]]; then
-  CURL+=(--cacert "$RAIZ/certs/ca.crt")
+ES_CA_CERT="${ES_CA_CERT:-$RAIZ/certs/ca.crt}"
+if [[ -f "$ES_CA_CERT" ]]; then
+  CURL+=(--cacert "$ES_CA_CERT")
 fi
 
 subir() {

@@ -1,0 +1,19 @@
+2026-12-16T16:23:13Z
+{
+  "total": 261630,
+  "created": 261630,
+  "updated": 0,
+  "version_conflicts": 0,
+  "timed_out": false
+}
+Origen: 261630. Copia: 261630.
+{
+  "type": "text",
+  "analyzer": "enginex_ingles",
+  "search_analyzer": "enginex_ingles_busqueda"
+}
+[
+  "tire",
+  "tyre"
+]
+20 embeddings de 768 dimensiones comparados por ID: iguales.

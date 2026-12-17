@@ -9,6 +9,9 @@
 set -uo pipefail
 
 RAIZ="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
+ES_URL_ORIGINAL="${ES_URL:-}"
+ES_CA_CERT_ORIGINAL="${ES_CA_CERT:-}"
+KIBANA_URL_ORIGINAL="${KIBANA_URL:-}"
 if [[ -f "$RAIZ/.env" ]]; then
   set -a
   # shellcheck disable=SC1091
@@ -16,9 +19,9 @@ if [[ -f "$RAIZ/.env" ]]; then
   set +a
 fi
 
-ES_URL="${ES_URL:-http://127.0.0.1:9200}"
-ES_CA_CERT="${ES_CA_CERT:-$RAIZ/certs/ca.crt}"
-KIBANA_URL="${KIBANA_URL:-http://127.0.0.1:5601}"
+ES_URL="${ES_URL_ORIGINAL:-${ES_URL:-http://127.0.0.1:9200}}"
+ES_CA_CERT="${ES_CA_CERT_ORIGINAL:-${ES_CA_CERT:-$RAIZ/certs/ca.crt}}"
+KIBANA_URL="${KIBANA_URL_ORIGINAL:-${KIBANA_URL:-http://127.0.0.1:5601}}"
 SALIDA="${1:-$RAIZ/docs/plataforma/evidencias/49/estado-$(date -u +%Y%m%dT%H%M%SZ).txt}"
 mkdir -p "$(dirname "$SALIDA")"
 
@@ -26,10 +29,13 @@ CURL=(curl -sS --max-time 15)
 if [[ -f "$ES_CA_CERT" ]]; then
   CURL+=(--cacert "$ES_CA_CERT")
 fi
-if [[ -n "${ELASTIC_API_KEY:-}" ]]; then
-  CURL+=(-H "Authorization: ApiKey $ELASTIC_API_KEY")
-elif [[ -n "${ELASTIC_PASSWORD:-}" ]]; then
-  CURL+=(-u "elastic:$ELASTIC_PASSWORD")
+if [[ "$ES_URL" == https://* ]]; then
+  : "${DEV_API_KEY:?Carga la clave de solo lectura para capturar el estado del clúster}"
+  clave="$DEV_API_KEY"
+  if [[ "$clave" == *:* ]]; then
+    clave="$(printf '%s' "$clave" | base64 -w0)"
+  fi
+  CURL+=(-H "Authorization: ApiKey $clave")
 fi
 
 ejecutar() {

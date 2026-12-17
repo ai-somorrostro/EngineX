@@ -65,8 +65,10 @@ def preparar_fila(fila):
         raise ValueError("El intervalo de años es inválido")
 
     pdf = ruta_relativa(fila["ruta_pdf"], MANUALES)
-    if pdf and (Path(pdf).suffix.lower() != ".pdf" or not (MANUALES / pdf).is_file()):
+    if pdf and Path(pdf).suffix.lower() != ".pdf":
         raise ValueError(f"No se encuentra el PDF {fila['ruta_pdf']}")
+    if pdf and not (MANUALES / pdf).is_file():
+        pdf = ""
     imagenes = ruta_relativa(fila["ruta_imagenes"], IMAGENES)
 
     combustible = fila.get("engineFuelType", "")

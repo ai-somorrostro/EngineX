@@ -1,0 +1,20 @@
+2026-12-16T18:38:41Z
+Rama de trabajo 46a47b1d Documentación principal y ajustes del proyecto
+Clúster Docker del servidor
+{"status":"green","number_of_nodes":3,"number_of_data_nodes":3}
+Destino de los manuales de la API
+enginex-manuales-v2
+{"type":"text","analyzer":"enginex_ingles","search_analyzer":"enginex_ingles_busqueda"}
+261630
+[2026,2025,2023,2022,2020,2018,2017,2016,2015,2014,2013]
+Consulta 4 en el índice en uso
+{"total":43467,"primeros":["mazda","mazda","mazda","mazda","mazda"],"marcas":[["mazda",42199],["audi",1268]]}
+Marcas del historial con mayúsculas y minúsculas unificadas
+[["mazda",33],["audi",1]]
+ILM real del historial y los errores
+{"index":"enginex-historial-000001","managed":true,"policy":"enginex-historial-policy","phase":"hot","action":"rollover","step":"check-rollover-ready"}
+[{"index":"enginex-scraping-errores-2026.12.13","managed":true,"policy":"enginex-scraping-errores-policy"},{"index":"enginex-scraping-errores-2026.12.16","managed":true,"policy":"enginex-scraping-errores-policy"}]
+Alertas de Kibana activas
+[{"name":"EngineX - Disco lleno","enabled":true,"status":"ok"},{"name":"EngineX - CPU alta","enabled":true,"status":"ok"},{"name":"EngineX - Sin logs de scraping","enabled":true,"status":"ok"},{"name":"EngineX - Metricbeat sin datos","enabled":true,"status":"ok"}]
+Servicio Compose API apuntable a VMs; depende de cero nodos Docker
+true
