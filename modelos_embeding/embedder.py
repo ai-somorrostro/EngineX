@@ -70,6 +70,10 @@ class LocalEmbedder:
         return vector.tolist()
 
 
+def embedder_cargado() -> bool:
+    return _embedder is not None
+
+
 def obtener_embedder() -> LocalEmbedder:
     global _embedder
     with _lock:
