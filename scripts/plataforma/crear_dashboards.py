@@ -11,7 +11,7 @@ Uso:
 Variables:
     KIBANA_URL       por defecto http://127.0.0.1:5601
     KIBANA_USER      usuario si la seguridad está activada
-    KIBANA_PASSWORD
+    KIBANA_LOGIN_PASSWORD (o KIBANA_PASSWORD si no se define)
 """
 
 from __future__ import annotations
@@ -49,7 +49,8 @@ def peticion(metodo: str, ruta: str) -> dict:
     if usuario:
         import base64
 
-        token = base64.b64encode(f"{usuario}:{os.getenv('KIBANA_PASSWORD', '')}".encode()).decode()
+        contrasena = os.getenv("KIBANA_LOGIN_PASSWORD", os.getenv("KIBANA_PASSWORD", ""))
+        token = base64.b64encode(f"{usuario}:{contrasena}".encode()).decode()
         req.add_header("Authorization", f"Basic {token}")
     with urllib.request.urlopen(req, timeout=30) as respuesta:
         return json.load(respuesta)
@@ -61,7 +62,7 @@ def id_unico(nombre: str) -> str:
 
 def columnas_data_views() -> dict[str, str]:
     datos = peticion("GET", "/api/data_views")
-    return {vista["name"]: vista["id"] for vista in datos["data_view"]}
+    return {vista.get("name") or vista["title"]: vista["id"] for vista in datos["data_view"]}
 
 
 def terms(cid: str, campo: str, etiqueta: str, size: int = 10,
@@ -71,6 +72,7 @@ def terms(cid: str, campo: str, etiqueta: str, size: int = 10,
         "dataType": "string",
         "isBucketed": True,
         "label": etiqueta,
+        "customLabel": True,
         "operationType": "terms",
         "params": {
             "exclude": [],
@@ -101,6 +103,8 @@ def count(cid: str, etiqueta: str = "Count of records") -> dict:
 
 def metrica(cid: str, operacion: str, campo: str, etiqueta: str) -> dict:
     params: dict = {"emptyAsNull": True}
+    if campo == "system.cpu.total.norm.pct":
+        params["format"] = {"id": "percent"}
     if operacion == "percentile":
         params["percentile"] = 95
     return {
@@ -212,7 +216,8 @@ def tabla(nombre: str, titulo: str, data_view: str, campos: list[tuple[str, str]
 
 
 def serie_temporal(nombre: str, titulo: str, data_view: str, campo_fecha: str,
-                   metricas: list[tuple[str, str, str]], consulta: str = "") -> dict:
+                   metricas: list[tuple[str, str, str]], consulta: str = "",
+                   desglose: tuple[str, str] | None = None) -> dict:
     layer_id = id_unico(f"layer:{nombre}")
     columnas: dict = {}
     orden: list[str] = []
@@ -220,12 +225,31 @@ def serie_temporal(nombre: str, titulo: str, data_view: str, campo_fecha: str,
     columnas[eje_x] = histograma(eje_x, campo_fecha)
     orden.append(eje_x)
 
+    eje_series = None
+    if desglose:
+        eje_series = id_unico(f"col:{nombre}:serie")
+        dimension = terms(eje_series, desglose[0], "Máquina e interfaz", size=50)
+        dimension["params"].update(secondaryFields=[desglose[1]], otherBucket=False,
+                                   parentFormat={"id": "multi_terms"})
+        columnas[eje_series] = dimension
+        orden.append(eje_series)
+
     accessors: list[str] = []
     for indice, (operacion, campo, etiqueta) in enumerate(metricas):
         cid = id_unico(f"col:{nombre}:met:{indice}")
-        columnas[cid] = (count(cid, etiqueta) if operacion == "count"
-                         else metrica(cid, operacion, campo, etiqueta))
-        orden.append(cid)
+        if operacion == "counter_rate":
+            origen = id_unico(f"col:{nombre}:contador:{indice}")
+            columnas[origen] = metrica(origen, "max", campo, campo)
+            columnas[cid] = {
+                "dataType": "number", "isBucketed": False, "label": etiqueta,
+                "customLabel": True, "operationType": "counter_rate",
+                "references": [origen], "scale": "ratio", "timeScale": "s",
+            }
+            orden.extend((cid, origen))
+        else:
+            columnas[cid] = (count(cid, etiqueta) if operacion == "count"
+                             else metrica(cid, operacion, campo, etiqueta))
+            orden.append(cid)
         accessors.append(cid)
 
     datos = capa(layer_id, columnas, orden, data_view)
@@ -255,6 +279,8 @@ def serie_temporal(nombre: str, titulo: str, data_view: str, campo_fecha: str,
         "title": "Empty XY chart",
         "valueLabels": "hide",
     }
+    if eje_series:
+        visualizacion["layers"][0]["splitAccessor"] = eje_series
     return lente(nombre, titulo, data_view, "lnsXY", datos, visualizacion, consulta)
 
 
@@ -292,6 +318,8 @@ def dashboard(nombre: str, titulo: str, descripcion: str, lentes: list[dict],
             "panelIndex": panel_id,
             "gridData": {"x": x, "y": y, "w": 24, "h": 15, "i": panel_id},
         })
+        if nombre == "operacion" and lente_obj.get("attributes", {}).get("title") == "Alertas disparadas":
+            panels[-1]["embeddableConfig"]["timeRange"] = {"from": "now-7d", "to": "now"}
         refs.append({"id": lente_obj["id"], "name": f"{panel_id}:savedObjectRef", "type": "lens"})
 
     return {
@@ -310,7 +338,7 @@ def dashboard(nombre: str, titulo: str, descripcion: str, lentes: list[dict],
                 "syncTooltips": False,
                 "useMargins": True,
             }, separators=(",", ":")),
-            "pinned_panels": [],
+            "pinned_panels": {"panels": {}},
             "timeRestore": False,
             "kibanaSavedObjectMeta": {
                 "searchSourceJSON": json.dumps({"query": {"query": "", "language": "kuery"}},
@@ -339,7 +367,8 @@ def importar(objetos: list[dict]) -> None:
     ]
     usuario = os.getenv("KIBANA_USER")
     if usuario:
-        comando += ["-u", f"{usuario}:{os.getenv('KIBANA_PASSWORD', '')}"]
+        contrasena = os.getenv("KIBANA_LOGIN_PASSWORD", os.getenv("KIBANA_PASSWORD", ""))
+        comando += ["-u", f"{usuario}:{contrasena}"]
     salida = subprocess.run(comando, check=True, capture_output=True, text=True).stdout
     resultado = json.loads(salida)
     if not resultado.get("success"):
@@ -347,6 +376,14 @@ def importar(objetos: list[dict]) -> None:
         raise SystemExit(1)
     for exito in resultado.get("successResults", []):
         print(f"OK  {exito['type']:<10} {exito['meta']['title']}")
+
+
+def tabla_alertas(data_view: str) -> dict:
+    return tabla(
+        "op-alertas", "Alertas disparadas", data_view,
+        [("rule_name.keyword", "Regla"), ("alert_group.keyword", "Grupo")],
+        [("count", "", "Avisos registrados")],
+    )
 
 
 def main() -> int:
@@ -357,6 +394,7 @@ def main() -> int:
         "EngineX - Logs de scraping",
         "EngineX - Errores de scraping",
         "EngineX - Historial de preguntas",
+        "EngineX - Conversaciones",
         "EngineX - Métricas",
     ]
     faltan = [nombre for nombre in requeridas if nombre not in vistas]
@@ -369,6 +407,7 @@ def main() -> int:
     logs = vistas["EngineX - Logs de scraping"]
     errores = vistas["EngineX - Errores de scraping"]
     historial = vistas["EngineX - Historial de preguntas"]
+    conversaciones = vistas["EngineX - Conversaciones"]
     metricas = vistas["EngineX - Métricas"]
 
     lentes_datos = [
@@ -390,45 +429,46 @@ def main() -> int:
 
     lentes_operacion = [
         tabla("op-cpu", "CPU media por VM", metricas,
-              [("host.name", "Máquina")], [("average", "system.cpu.total.pct", "CPU media")],
-              consulta='metricset.name:"cpu"'),
+              [("host.name", "Máquina")], [("average", "system.cpu.total.norm.pct", "CPU media")],
+              consulta='metricset.name:"cpu" and system.cpu.total.norm.pct:*'),
         tabla("op-memoria", "Memoria usada por VM", metricas,
               [("host.name", "Máquina")], [("average", "system.memory.actual.used.pct", "Memoria usada")],
               consulta='metricset.name:"memory"'),
         tabla("op-disco", "Disco usado por VM", metricas,
               [("host.name", "Máquina")], [("average", "system.filesystem.used.pct", "Disco usado")],
               consulta='metricset.name:"filesystem"'),
-        tabla("op-red", "Tráfico de red por VM", metricas,
-              [("host.name", "Máquina")], [("average", "system.network.in.bytes", "Bytes de entrada")],
-              consulta='metricset.name:"network"'),
+        serie_temporal("op-red", "Velocidad de red por interfaz", metricas, "@timestamp",
+                       [("counter_rate", "system.network.in.bytes", "Entrada (B/s)"),
+                        ("counter_rate", "system.network.out.bytes", "Salida (B/s)")],
+                       consulta='event.dataset:"system.network"',
+                       desglose=("host.name", "system.network.name")),
         tabla("op-nodos", "Nodos de Elasticsearch", metricas,
               [("elasticsearch.node.name", "Nodo")], [("count", "", "Muestras")],
               consulta='metricset.name:"node_stats"'),
     ]
+
+    if "EngineX - Alertas" in vistas:
+        lentes_operacion.append(tabla_alertas(vistas["EngineX - Alertas"]))
 
     lentes_chatbot = [
         metrica_unica("chat-tiempo-medio", "Tiempo medio de respuesta", historial,
                       "average", "tiempo_respuesta_ms", "Media (ms)"),
         metrica_unica("chat-tiempo-p95", "Percentil 95 de respuesta", historial,
                       "percentile", "tiempo_respuesta_ms", "P95 (ms)"),
+        serie_temporal("chat-consultas-dia", "Preguntas por día", historial, "fecha",
+                       [("count", "", "Preguntas")]),
+        serie_temporal("chat-conversaciones-dia", "Conversaciones por fecha de actualización",
+                       conversaciones, "fecha", [("count", "", "Conversaciones")]),
+        tabla("chat-estado", "Preguntas por estado", historial,
+              [("estado", "Estado")], [("count", "", "Preguntas")]),
+        tabla("chat-marcas", "Marcas más consultadas", historial,
+              [("marca_normalizada", "Marca")], [("count", "", "Preguntas")],
+              consulta="marca_normalizada:*"),
+        tabla("chat-modelos", "Modelos más consultados", historial,
+              [("modelo", "Modelo")], [("count", "", "Preguntas")], consulta="modelo:*"),
+        tabla("chat-preguntas", "Preguntas más frecuentes", historial,
+              [("pregunta.keyword", "Pregunta")], [("count", "", "Preguntas")]),
     ]
-
-    # Reutiliza las visualizaciones de conversaciones que ya existen en Kibana.
-    reutilizadas = {
-        "chat-consultas-dia": "Consultas por día",
-        "chat-estado": "Consultas por estado",
-        "chat-marcas": "Marcas más consultadas",
-        "chat-modelos": "Modelos más consultados",
-        "chat-preguntas": "Preguntas más frecuentes",
-        "chat-ultimas": "Últimas consultas",
-    }
-    guardados = peticion("GET", "/api/saved_objects/_find?type=lens&per_page=200&fields=title")
-    por_titulo = {obj["attributes"]["title"]: obj["id"] for obj in guardados.get("saved_objects", [])}
-    for clave, titulo in reutilizadas.items():
-        if titulo in por_titulo:
-            lentes_chatbot.append({"id": por_titulo[titulo], "title": titulo, "reutilizada": True})
-        else:
-            print(f"AVISO: no existe la visualización '{titulo}'; se omite", file=sys.stderr)
 
     objetos = lentes_datos + lentes_operacion + lentes_chatbot
     dashboards = [
@@ -442,7 +482,7 @@ def main() -> int:
     ]
 
     print("== Importando visualizaciones ==")
-    importar([obj for obj in objetos if not obj.get("reutilizada")])
+    importar(objetos)
     print("== Importando dashboards ==")
     importar(dashboards)
     return 0

@@ -24,7 +24,7 @@ fi
 KIBANA_URL="${KIBANA_URL:-http://127.0.0.1:5601}"
 CURL=(curl -sS -H 'kbn-xsrf: true' -H 'Content-Type: application/json')
 if [[ -n "${KIBANA_USER:-}" ]]; then
-  CURL+=(-u "$KIBANA_USER:${KIBANA_PASSWORD:-}")
+  CURL+=(-u "$KIBANA_USER:${KIBANA_LOGIN_PASSWORD:-${KIBANA_PASSWORD:-}}")
 fi
 
 # name|title|timeFieldName|texto para localizar el data view existente
@@ -32,8 +32,9 @@ DATA_VIEWS=(
   "EngineX - Catálogo|enginex-catalogo*||enginex-catalogo*"
   "EngineX - Logs de scraping|enginex-scraping-logs-*|@timestamp|enginex-scraping-logs-*"
   "EngineX - Errores de scraping|enginex-scraping-errores-*|@timestamp|enginex-scraping-errores-*"
-  "EngineX - Historial de preguntas|enginex-historial*|fecha|EngineX - Historial consultas"
-  "EngineX - Conversaciones|enginex-historial-chats*|fecha|EngineX - Conversaciones"
+  "EngineX - Alertas|enginex-alertas|@timestamp|enginex-alertas"
+  "EngineX - Historial de preguntas|enginex-historial|fecha|EngineX - Historial consultas"
+  "EngineX - Conversaciones|enginex-historial-chats|fecha|EngineX - Conversaciones"
   "EngineX - Métricas|metricbeat-*|@timestamp|metricbeat-*"
 )
 

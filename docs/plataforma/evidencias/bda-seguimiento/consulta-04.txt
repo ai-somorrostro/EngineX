@@ -1,0 +1,44 @@
+Consulta 4 corregida sobre el índice de servicio actual.
+{
+  "total": {
+    "value": 43205,
+    "relation": "eq"
+  },
+  "primeros": [
+    {
+      "marca": "mazda",
+      "modelo": "cx-5",
+      "score": 15.70183
+    },
+    {
+      "marca": "mazda",
+      "modelo": "cx-5",
+      "score": 15.65188
+    },
+    {
+      "marca": "mazda",
+      "modelo": "cx-5",
+      "score": 15.520958
+    },
+    {
+      "marca": "mazda",
+      "modelo": "cx-5",
+      "score": 15.520958
+    },
+    {
+      "marca": "mazda",
+      "modelo": "cx-5",
+      "score": 15.520958
+    }
+  ],
+  "marcas": [
+    {
+      "key": "mazda",
+      "doc_count": 41944
+    },
+    {
+      "key": "audi",
+      "doc_count": 1261
+    }
+  ]
+}

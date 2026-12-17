@@ -24,7 +24,7 @@ mkdir -p "$(dirname "$SALIDA")"
 
 CURL=(curl -sS -H 'kbn-xsrf: true' -H 'Content-Type: application/json')
 if [[ -n "${KIBANA_USER:-}" ]]; then
-  CURL+=(-u "$KIBANA_USER:${KIBANA_PASSWORD:-}")
+  CURL+=(-u "$KIBANA_USER:${KIBANA_LOGIN_PASSWORD:-${KIBANA_PASSWORD:-}}")
 fi
 
 tipos='["index-pattern","lens","dashboard","alerting_rule","action"]'

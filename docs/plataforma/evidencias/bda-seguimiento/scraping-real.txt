@@ -1,0 +1,51 @@
+Inicio UTC: 2026-12-16T16:12:30Z
+Filas obtenidas de Mazda sin tocar el CSV: 12
+{
+  "total": 11,
+  "muestra": [
+    {
+      "pdf": "SKIP",
+      "img": "SKIP",
+      "modelo": "mazda-cx-70",
+      "@timestamp": "2026-12-16T16:12:51.918Z",
+      "scraper": "mazda",
+      "anio": 2025,
+      "http_status": 200,
+      "nivel": "INFO",
+      "duration_ms": 900,
+      "duracion_s": 0.9,
+      "fichero": "/var/log/enginex/scraper/scrapermazda.log"
+    },
+    {
+      "pdf": "SKIP",
+      "img": "SKIP",
+      "modelo": "mazda-mx-5-miata",
+      "@timestamp": "2026-12-16T16:12:50.517Z",
+      "scraper": "mazda",
+      "anio": 2025,
+      "http_status": 200,
+      "nivel": "INFO",
+      "duration_ms": 853,
+      "duracion_s": 0.853,
+      "fichero": "/var/log/enginex/scraper/scrapermazda.log"
+    },
+    {
+      "pdf": "SKIP",
+      "img": "SKIP",
+      "modelo": "mazda-cx-70-phev",
+      "@timestamp": "2026-12-16T16:12:49.163Z",
+      "scraper": "mazda",
+      "anio": 2025,
+      "http_status": 200,
+      "nivel": "INFO",
+      "duration_ms": 1416,
+      "duracion_s": 1.416,
+      "fichero": "/var/log/enginex/scraper/scrapermazda.log"
+    }
+  ]
+}
+Conteo final de eventos reales vía Kibana Dev Tools:
+{
+  "value": 12,
+  "relation": "eq"
+}

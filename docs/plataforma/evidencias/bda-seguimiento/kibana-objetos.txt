@@ -1,0 +1,79 @@
+2026-12-16T16:11:57Z
+OK  EngineX - Catálogo                enginex-catalogo*        actualizado (56d07f6f-ea79-4981-8a61-87c2e535f060)
+OK  EngineX - Logs de scraping         enginex-scraping-logs-*  actualizado (88b82ab7-a119-48fc-ad88-fd9baa1885ef)
+OK  EngineX - Errores de scraping      enginex-scraping-errores-* actualizado (173c076f-120b-48e7-8b61-3763f2242227)
+OK  EngineX - Alertas                  enginex-alertas          actualizado (enginex-alertas)
+OK  EngineX - Historial de preguntas   enginex-historial        actualizado (d9e8ff78-d228-441b-ae8c-52ad76e72877)
+OK  EngineX - Conversaciones           enginex-historial-chats  actualizado (a26c31e2-e568-420e-9c43-12cd697d0edd)
+OK  EngineX - Métricas                metricbeat-*             actualizado (1d623218-c6d0-46ee-9b65-5d98910ac950)
+== Importando visualizaciones ==
+OK  lens       Vehículos por marca
+OK  lens       Vehículos por combustible
+OK  lens       Potencia media por carrocería
+OK  lens       Ejecuciones del scraper por día
+OK  lens       Filas y errores por día
+OK  lens       Errores de scraping por fichero
+OK  lens       CPU media por VM
+OK  lens       Memoria usada por VM
+OK  lens       Disco usado por VM
+OK  lens       Velocidad de red por interfaz
+OK  lens       Nodos de Elasticsearch
+OK  lens       Alertas disparadas
+OK  lens       Tiempo medio de respuesta
+OK  lens       Percentil 95 de respuesta
+OK  lens       Preguntas por día
+OK  lens       Conversaciones por fecha de actualización
+OK  lens       Preguntas por estado
+OK  lens       Marcas más consultadas
+OK  lens       Modelos más consultados
+OK  lens       Preguntas más frecuentes
+== Importando dashboards ==
+OK  dashboard  [ENGINEX] Datos
+OK  dashboard  [ENGINEX] Operación
+OK  dashboard  [ENGINEX] Chatbot
+OK conector EngineX - Alertas
+OK regla EngineX - CPU alta actualizada
+OK regla EngineX - Disco lleno actualizada
+OK regla EngineX - Sin logs de scraping actualizada
+OK regla EngineX - Metricbeat sin datos actualizada
+{
+  "name": "EngineX - CPU alta",
+  "enabled": true,
+  "params": {
+    "index": [
+      "metricbeat-*"
+    ],
+    "timeField": "@timestamp",
+    "aggType": "avg",
+    "aggField": "system.cpu.total.norm.pct",
+    "filterKuery": "metricset.name : \"cpu\" and system.cpu.total.norm.pct : *",
+    "groupBy": "top",
+    "termField": "host.name",
+    "termSize": 10,
+    "threshold": [
+      0.8
+    ],
+    "thresholdComparator": ">",
+    "timeWindowSize": 5,
+    "timeWindowUnit": "m"
+  }
+}
+{
+  "campo": "system.cpu.total.norm.pct",
+  "muestras": 119,
+  "maximo": 0.289
+}
+{
+  "campo": "system.network.in.bytes",
+  "muestras": 238,
+  "maximo": 77764758
+}
+{
+  "campo": "system.network.out.bytes",
+  "muestras": 238,
+  "maximo": 112240194
+}
+B/s según muestras reales 04740e38bcac eth0 {'entrada': 4853.5, 'salida': 7005.6}
+B/s según muestras reales 04740e38bcac lo {'entrada': 27.7, 'salida': 27.7}
+
+Paneles heredados: 8 visualizaciones corregidas y tasa de red contrastada con el formato de Metricbeat.

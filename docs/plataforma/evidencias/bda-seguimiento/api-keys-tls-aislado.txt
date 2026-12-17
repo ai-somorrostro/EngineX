@@ -1,0 +1,64 @@
+Elasticsearch aislado, TLS en 127.0.0.1, sin datos del clúster activo.
+OK     _ilm/policy/enginex-historial-policy
+OK     _ilm/policy/enginex-scraping-errores-policy
+OK     _ilm/policy/enginex-scraping-logs-policy
+OK     _component_template/enginex-analizadores-ingles
+OK     _component_template/enginex-settings-comunes
+OK     _index_template/enginex-catalogo
+OK     _index_template/enginex-documents
+OK     _index_template/enginex-historial-chats
+OK     _index_template/enginex-historial
+OK     _index_template/enginex-manuales
+OK     _index_template/enginex-scraping-errores
+OK     _index_template/enginex-scraping-logs
+Todas las plantillas se han cargado correctamente.
+OK     rol enginex-asistente
+OK     rol enginex-desarrolladores
+OK     rol enginex-indexador
+OK     rol enginex-logstash
+OK     rol enginex-metricbeat
+OK     usuario enginex_metricbeat (enginex-metricbeat)
+OK     usuario enginex_indexador (enginex-indexador)
+OK     usuario enginex_logstash (enginex-logstash)
+OK     usuario enginex_asistente (enginex-asistente)
+OK     usuario enginex_dev (enginex-desarrolladores)
+OK     API key enginex-logstash
+OK     API key enginex-asistente
+OK     API key enginex-indexador
+OK     API key enginex-desarrolladores
+OK     API key enginex-metricbeat
+
+Hecho. Credenciales temporales guardadas fuera del repositorio (permisos 600).
+Copia las variables que necesites a .env y no commitees ninguno de los dos ficheros.
+Clúster: https://127.0.0.1:32768
+Fecha:   2026-12-16T16:12:21Z
+== Desarrolladores ==
+OK enginex-manuales read: True
+OK enginex-historial create_doc: False
+== Asistente ==
+OK enginex-manuales read: True
+OK enginex-catalogo read: True
+OK enginex-historial create_doc: True
+OK enginex-historial-000001 read: True
+OK enginex-historial delete: False
+OK enginex-historial-chats write: True
+OK enginex-manuales index: False
+OK enginex-evaluacion-audi read: False
+== Logstash ==
+OK enginex-catalogo index: True
+OK enginex-documents index: True
+OK enginex-scraping-logs-prueba index: True
+OK enginex-scraping-errores-prueba index: True
+OK enginex-historial read: False
+== Indexador ==
+OK enginex-manuales read: True
+OK enginex-manuales write: True
+OK enginex-manuales maintenance: True
+OK enginex-manuales delete_index: False
+OK enginex-historial read: False
+OK enginex-evaluacion-audi write: True
+== Metricbeat ==
+OK metricbeat-prueba create_doc: True
+OK enginex-manuales read: False
+Resultado: todos los permisos coinciden.
+Verificación TLS, claves separadas, sinónimos y operaciones 403: OK.

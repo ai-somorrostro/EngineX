@@ -1,0 +1,44 @@
+Fecha UTC: 2026-12-16T16:11:16Z
+Prueba: bda-20261216161116
+Antes del reinicio: 1 válidas, 1 en errores.
+Después del reinicio: 1 válidas, 1 en errores.
+Búsqueda vía Kibana Dev Tools:
+{
+  "value": 1,
+  "relation": "eq"
+}
+
+ILM del historial de preguntas real:
+{
+  "enginex-historial-000001": {
+    "managed": true,
+    "policy": "enginex-historial-policy",
+    "phase": "hot",
+    "action": "rollover",
+    "step": "check-rollover-ready"
+  }
+}
+alias             index                    filter routing.index routing.search is_write_index
+enginex-historial enginex-historial-000001 -      -             -              true
+Rollover del historial, comprobación sin cambios:
+{
+  "old_index": "enginex-historial-000001",
+  "new_index": "enginex-historial-000002",
+  "rolled_over": false,
+  "dry_run": true,
+  "conditions": {
+    "[max_primary_shard_size: 1gb]": false,
+    "[max_age: 7d]": false
+  }
+}
+
+ILM del índice diario de errores nuevo:
+{
+  "enginex-scraping-errores-2026.12.16": {
+    "managed": true,
+    "policy": "enginex-scraping-errores-policy",
+    "phase": "hot",
+    "action": "complete",
+    "step": "complete"
+  }
+}

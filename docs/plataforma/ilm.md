@@ -104,3 +104,7 @@ curl --cacert certs/ca.crt -u elastic "https://127.0.0.1:9200/_cat/aliases/engin
 `_ilm/explain` debe mostrar `managed: true`, la fase `hot` y, cuando toque, la
 acción `rollover`. `_cat/aliases` debe mostrar `is_write_index: true` en el
 índice actual.
+
+## Errores de scraping
+
+La plantilla `enginex-scraping-errores` aplica `enginex-scraping-errores-policy` a los índices diarios nuevos. La política elimina los índices a los 30 días. Los registros de comprobación están en [la evidencia de ingesta e ILM](evidencias/bda-seguimiento/ingesta-y-ciclo-de-vida.txt).

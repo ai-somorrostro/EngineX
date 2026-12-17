@@ -24,7 +24,7 @@ el [README principal](../../README.md).
 | Dashboards exportados (`.ndjson`) | `config/elk/kibana/saved_objects/enginex-dashboards.ndjson` | [kibana.md](kibana.md) |
 | Reglas y conector de alertas | `scripts/plataforma/crear_alertas.sh` | [alertas.md](alertas.md) |
 | Metricbeat y sus módulos | `config/elk/metricbeat/` | [metricbeat.md](metricbeat.md) |
-| Clúster distribuido de tres VMs | `config/elk/elasticsearch/distribuido/`, perfil `distribuido` de `docker-compose.yml` | [cluster.md](cluster.md) |
+| Clúster distribuido de tres VMs | `config/elk/elasticsearch/distribuido/`, perfil `distribuido` de `docker-compose.plataforma.yml` | [cluster.md](cluster.md) |
 | Prueba de alta disponibilidad | `scripts/plataforma/ha/estado.sh` | [ha.md](ha.md) |
 | Informe de redundancia | `docs/plataforma/ha-report.md` | [ha-report.md](ha-report.md) |
 | Evidencias de ejecución | `docs/plataforma/evidencias/` | — |
@@ -45,6 +45,7 @@ el [README principal](../../README.md).
 | [alertas.md](alertas.md) | Reglas, conector y prueba de CPU. |
 | [metricbeat.md](metricbeat.md) | Métricas de sistema, Elasticsearch, Kibana y Logstash. |
 | [cluster.md](cluster.md) | Arquitectura de las tres VMs, red y quórum. |
+| [preparar-vms.md](preparar-vms.md) | Crear las VMs y comprobar el acceso SSH. |
 | [cluster-instalacion.md](cluster-instalacion.md) | Instalar Elasticsearch y el perfil distribuido en cada VM. |
 | [ha.md](ha.md) | Procedimiento de caída de un nodo. |
 | [ha-report.md](ha-report.md) | Resultados y limitaciones de la prueba. |
@@ -60,7 +61,7 @@ Todos los scripts cargan `.env` si existe y aceptan `ES_URL` y `KIBANA_URL`.
 | `scripts/plataforma/cargar_ilm.sh` | Carga solo las políticas ILM. |
 | `scripts/plataforma/probar_ilm.sh` | Acelera la comprobación de ILM y la restaura. |
 | `scripts/plataforma/migrar_historial_alias.sh` | Migra el historial a un alias con rollover. |
-| `scripts/plataforma/reindexar_manuales.sh` | Reindexa los manuales sin tocar el alias. |
+| `scripts/plataforma/reindexar_manuales.sh` | Prepara y comprueba una copia de manuales con el nuevo analizador. |
 | `scripts/plataforma/crear_api_keys.sh` | Crea roles, usuarios y API keys. |
 | `scripts/plataforma/probar_api_keys.sh` | Comprueba los privilegios de cada clave. |
 | `scripts/plataforma/consultas.py` | Ejecuta las ocho consultas de ejemplo. |
@@ -72,13 +73,15 @@ Todos los scripts cargan `.env` si existe y aceptan `ES_URL` y `KIBANA_URL`.
 | `scripts/plataforma/cluster/generar_certificados.sh` | Genera la CA y los certificados con las IPs de las VMs. |
 | `scripts/plataforma/cluster/comprobar_conectividad.sh` | Comprueba 9200/9300 en las tres VMs. |
 
-## Estado y límites conocidos
 
-- La seguridad está implementada en la configuración pero el stack local sigue
-  con ella desactivada; por eso las API keys y las alertas están bloqueadas
-  hasta activarla (`docs/plataforma/evidencias/42/` y `evidencias/48/`).
-- La configuración del clúster distribuido está en [cluster.md](cluster.md) y
-  [cluster-instalacion.md](cluster-instalacion.md); falta ejecutar la
-  instalación en las tres VMs y capturar las evidencias reales.
-- Las capturas de Kibana y la alerta de CPU disparada necesitan navegador y las
-  VMs; no se han fabricado.
+## Estado verificado en el despliegue actual
+
+- El clúster activo ejecuta tres contenedores de Elasticsearch en un servidor. Usa HTTP sin seguridad de Elasticsearch.
+- Logstash usa un único filtro Grok compartido con la configuración de plataforma. Se verificó una línea válida y una inválida antes y después de reiniciar, y se consultó la línea válida desde Kibana. El scraper de Mazda produjo eventos reales con año, modelo y duración.
+- Kibana tiene tres dashboards de EngineX actualizados y exportados. La alerta y el panel usan CPU normalizada. Las preguntas y las conversaciones usan vistas distintas. El panel de marcas agrupa por `marca_normalizada` y la red se muestra en bytes por segundo por interfaz.
+- El historial real usa el alias `enginex-historial` y su índice de escritura está gestionado por ILM. La simulación comprobó que el índice todavía no alcanza los umbrales de rollover. Los dos índices diarios de errores existentes están gestionados con una retención de 30 días.
+- Los permisos de cinco claves y el acceso de la API y el indexador por TLS se probaron en un Elasticsearch aislado. Las claves del entorno definitivo se generan al desplegar el clúster seguro.
+- Se copiaron los 261.630 fragmentos a `enginex-manuales-v2` con el analizador de EngineX. Coinciden los conteos y los 20 embeddings comparados. La API del servidor consulta ahora ese índice. Se configuró `ELASTIC_INDEX=enginex-manuales-v2` y se verificó la misma respuesta del endpoint de años del Mazda CX-5 antes y después del cambio.
+- Las tres VMs, la monitorización por VM y la caída de cada nodo se documentarán con evidencias de dicho entorno. El primer paso es [preparar las VMs y verificar SSH](preparar-vms.md).
+
+Resultados de las comprobaciones en [evidencias/bda-seguimiento](evidencias/bda-seguimiento/).
