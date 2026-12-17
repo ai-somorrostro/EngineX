@@ -1,0 +1,12 @@
+09:23:35.382 | INFO    | Flow run 'literate-raccoon' - Beginning flow run 'literate-raccoon' for flow 'sbd-validacion-kafka-postgres'
+09:23:35.390 | INFO    | Flow run 'literate-raccoon' - View at http://127.0.0.1:4200/runs/flow-run/dd5d43f7-f36e-4cc0-a0c6-559519f651de
+09:23:35.544 | INFO    | Task run '2026_prueba.csv' - SUCCESS 2026_prueba 1 fragmentos | kafka=1
+09:23:35.546 | INFO    | Task run '2026_prueba.csv' - Finished in state Completed()
+09:23:38.690 | INFO    | Task run 'limpiar_datos-521' - Calidad Polars: mensajes=3 | docs=2 (sin_anio=1, anio_fuera_rango=0, sin_marca=1) | frags=2 (dups=1) | imgs=0 (dups=0) | huerfanos=0
+09:23:38.692 | INFO    | Task run 'limpiar_datos-521' - Finished in state Completed()
+09:23:38.697 | INFO    | Task run 'guardar_en_postgres-0d6' - Task run failed with exception: OperationalError('Falló la conexión de forma controlada') - Retry 1/2 will start 3 second(s) from now
+09:23:41.711 | INFO    | Task run 'guardar_en_postgres-0d6' - Finished in state Completed()
+09:23:41.724 | INFO    | Task run 'guardar_en_postgres-7ed' - Finished in state Completed()
+09:23:41.752 | INFO    | Flow run 'literate-raccoon' - Finished in state Completed()
+Fallo controlado: offset pendiente antes de persistir
+{"flow_run_id": "dd5d43f7-f36e-4cc0-a0c6-559519f651de", "topic_y_esquema": "sbd_validacion_cf9935c2e800", "markdown": 1, "mensajes": 4, "filas_sql": [["mazda", 2026, "modelo: CX-30 potencia: 150"], ["sin-marca", null, "Mazda CX-30"]], "rechazos": [["JSON no válido"]], "intentos_sql": 2, "offset_confirmado": 4}
