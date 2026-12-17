@@ -1,0 +1,51 @@
+[
+  {
+    "alias": "Qwen4-35B-A3B-UD-Q4_K_XL",
+    "urls": [
+      "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf?download=true",
+      "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf?download=true"
+    ]
+  },
+  {
+    "alias": "Inkling-2-Mini-UD-Q4_K_XL",
+    "urls": [
+      "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-UD-Q4_K_XL.gguf?download=true"
+    ]
+  },
+  {
+    "alias": "Ornith-1.5-9B-Q8_0",
+    "urls": [
+      "https://huggingface.co/ornith-ai/Ornith-1.5-9B-GGUF/resolve/main/Ornith-1.5-9B-Q8_0.gguf?download=true"
+    ]
+  },
+  {
+    "alias": "Muse-Glimmer-30B-UD-Q6_K_XL",
+    "urls": [
+      "https://huggingface.co/unsloth/Muse-Glimmer-30B-GGUF/resolve/main/Muse-Glimmer-30B-UD-Q6_K_XL.gguf?download=true"
+    ]
+  },
+  {
+    "alias": "K2-Horizon-MoVA-36B-A4B-Q5_0",
+    "urls": [
+      "https://huggingface.co/IFM/K2-Horizon-MoVA-36B-A4B-GGUF/resolve/main/K2-Horizon-MoVA-36B-A4B-Q5_0.gguf?download=true"
+    ]
+  },
+  {
+    "alias": "GLM-4.7-Flash-Q5_K_M",
+    "urls": [
+      "https://huggingface.co/unsloth/GLM-4.7-Flash-GGUF/resolve/main/GLM-4.7-Flash-Q5_K_M.gguf?download=true"
+    ]
+  },
+  {
+    "alias": "gemma-4-26B-A4B-it-UD-Q6_K_XL",
+    "urls": [
+      "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q6_K_XL.gguf?download=true"
+    ]
+  },
+  {
+    "alias": "Mistral-Small-3.1-24B-Instruct-2503-UD-Q6_K_XL",
+    "urls": [
+      "https://huggingface.co/unsloth/Mistral-Small-3.1-24B-Instruct-2503-GGUF/resolve/main/Mistral-Small-3.1-24B-Instruct-2503-UD-Q6_K_XL.gguf?download=true"
+    ]
+  }
+]
