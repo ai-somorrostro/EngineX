@@ -152,7 +152,7 @@ def _filtrar_pendientes(indice: str, lote: list[tuple[str, dict]]) -> list[tuple
     return [(clave, datos) for clave, datos in lote if clave not in existentes]
 
 
-@task(name="indexar-manual", cache_policy=NO_CACHE, task_run_name="{nombre_archivo}")
+@task(name="indexar-manual", retries=2, retry_delay_seconds=5, cache_policy=NO_CACHE, task_run_name="{nombre_archivo}")
 def indexar_archivo(
     archivo: Path,
     md_root: Path,
