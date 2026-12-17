@@ -35,6 +35,108 @@ def _llama_saludable(timeout: float = 0.8) -> bool:
         return False
 
 
+def _nombre_modelo_esperado(modelo: str | None) -> str:
+    ruta = _resolver_ruta_modelo(modelo)
+    return ruta.name or (Path(modelo).name if modelo else "")
+
+
+def _modelo_en_servidor(modelo: str | None, timeout: float = 0.8) -> bool:
+    if modelo is None:
+        return _llama_saludable(timeout=timeout)
+    objetivo = _nombre_modelo_esperado(modelo)
+    try:
+        with urlopen(f"{LLAMA_URL}/v1/models", timeout=timeout) as resp:
+            datos = json.loads(resp.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        return False
+
+    candidatos: list[str] = []
+    for item in datos.get("data") or []:
+        if isinstance(item, dict):
+            if item.get("id"):
+                candidatos.append(str(item["id"]))
+            for alias in item.get("aliases") or []:
+                candidatos.append(str(alias))
+    for item in datos.get("models") or []:
+        if isinstance(item, dict):
+            for clave in ("name", "model"):
+                if item.get(clave):
+                    candidatos.append(str(item[clave]))
+    return any(objetivo in c for c in candidatos)
+
+
+def es_llama_remoto() -> bool:
+    parsed = urlparse(LLAMA_URL)
+    return (parsed.hostname or "127.0.0.1") not in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
+
+
+def benchmark_control_url() -> str:
+    env_url = os.getenv("BENCHMARK_CONTROL_URL", "").strip()
+    if env_url:
+        return env_url.rstrip("/")
+    parsed = urlparse(LLAMA_URL)
+    host = parsed.hostname or "127.0.0.1"
+    if host == "0.0.0.0":
+        host = "127.0.0.1"
+    puerto = os.getenv("BENCHMARK_CONTROL_PORT", "11436").strip() or "11436"
+    return f"http://{host}:{puerto}"
+
+
+def _cabeceras_benchmark() -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    token = os.getenv("BENCHMARK_CONTROL_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def pausar_benchmark(
+    modelo: str | None = None,
+    *,
+    ttl: float = 150.0,
+    esperar: bool = True,
+    timeout: float = 45.0,
+) -> dict | None:
+    """Solicita pausar el benchmark local si está corriendo para ceder la GPU al chatbot."""
+    if os.getenv("ENGINEX_BENCHMARK_PROCESS") == "1":
+        return None
+    payload = {
+        "ttl": ttl,
+        "cargar_chatbot": es_llama_remoto(),
+        "modelo": _nombre_modelo_esperado(modelo),
+        "esperar": esperar,
+    }
+    req = Request(
+        f"{benchmark_control_url()}/pausar",
+        data=json.dumps(payload).encode("utf-8"),
+        headers=_cabeceras_benchmark(),
+        method="POST",
+    )
+    req_timeout = max(2.0, timeout) if esperar else 1.0
+    try:
+        with urlopen(req, timeout=req_timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        return None
+
+
+def reanudar_benchmark(timeout: float = 2.0) -> bool:
+    """Notifica al benchmark que el chatbot dejó de usar la GPU."""
+    if os.getenv("ENGINEX_BENCHMARK_PROCESS") == "1":
+        return False
+    req = Request(
+        f"{benchmark_control_url()}/reanudar",
+        data=b"{}",
+        headers=_cabeceras_benchmark(),
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            return 200 <= resp.status < 300
+    except (HTTPError, URLError, TimeoutError, OSError):
+        return False
+
+
 def llama_pid() -> int | None:
     """Devuelve el PID del proceso llama-server activo, o None si no hay ninguno."""
     with _llama_lock:
@@ -43,9 +145,13 @@ def llama_pid() -> int | None:
         return None
 
 
-def llama_activo(timeout: float = 0.5) -> bool:
+def llama_activo(timeout: float = 0.5, modelo: str | None = None) -> bool:
     """Indica si hay un servidor llama-server propio o externo respondiendo."""
-    return llama_pid() is not None or _llama_saludable(timeout=timeout)
+    if modelo is None:
+        return llama_pid() is not None or _llama_saludable(timeout=timeout)
+    if llama_pid() is not None:
+        return bool(_llama_modelo_activo and Path(_llama_modelo_activo).name == _nombre_modelo_esperado(modelo))
+    return _modelo_en_servidor(modelo, timeout=timeout)
 
 
 def parar_llama() -> None:
@@ -79,11 +185,22 @@ def _iniciar_llama(
     reasoning_budget: int | None = None,
 ) -> None:
     global _llama_proc, _llama_modelo_activo
-    parsed = urlparse(LLAMA_URL)
-    if (parsed.hostname or "127.0.0.1") not in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}:
+    if es_llama_remoto():
+        pausa = pausar_benchmark(modelo, esperar=esperar, timeout=min(timeout, 60.0))
+        if pausa is not None:
+            if not esperar:
+                return
+            limite = time.monotonic() + timeout
+            while time.monotonic() < limite:
+                if _modelo_en_servidor(modelo, timeout=1.0):
+                    return
+                time.sleep(0.4)
+            raise TimeoutError(f"llama-server externo no cargó { _nombre_modelo_esperado(modelo) } en {timeout:.0f}s.")
         if _llama_saludable(timeout=1.0):
             return
         raise ConnectionError(f"El servidor llama-server externo no responde en {LLAMA_URL}")
+
+    pausar_benchmark(modelo, esperar=True, timeout=min(timeout, 45.0))
 
     ruta_modelo = _resolver_ruta_modelo(modelo)
     if not ruta_modelo.is_file():
@@ -188,6 +305,7 @@ def _abrir_peticion_llama(modelo, mensajes, *, formato=None, temperature=0, num_
         # evita que el razonamiento consuma toda la cuota de generación.
         if not stream:
             cuerpo["chat_template_kwargs"] = {"enable_thinking": False}
+            cuerpo["thinking_budget_tokens"] = 0
         cuerpo["response_format"] = {
             "type": "json_schema",
             "json_schema": {"name": "respuesta", "strict": True, "schema": formato},
@@ -268,3 +386,4 @@ def precargar_modelo(modelo: str = MODELO_LOCAL, *, timeout: int = 120, reasonin
 def descargar_modelo(_modelo: str = MODELO_LOCAL, **_kwargs):
     """Detiene llama-server inmediatamente para liberar VRAM y RAM."""
     parar_llama()
+    reanudar_benchmark()

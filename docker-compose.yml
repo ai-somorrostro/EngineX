@@ -181,6 +181,7 @@ services:
       ELASTIC_API_KEY: ${ELASTIC_API_KEY:-}
       ENGINEX_HISTORY_ADMIN_TOKEN: ${ENGINEX_HISTORY_ADMIN_TOKEN:-}
       ELASTIC_CA_CERT: ${ELASTIC_API_CA_CERT:-/run/enginex-elastic/ca.crt}
+      BENCHMARK_CONTROL_TOKEN: ${BENCHMARK_CONTROL_TOKEN:-}
       LLAMA_SERVER_URL: ${LLAMA_SERVER_URL:-http://host.docker.internal:11435}
       HF_HUB_CACHE: /app/modelos/embeding
       ASR_MODEL_DIR: /app/modelos/audio-texto/Qwen3-ASR-1.7B

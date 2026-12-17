@@ -1,4 +1,6 @@
 import csv
+import hmac
+import ipaddress
 import json
 import os
 import random
@@ -10,8 +12,12 @@ import sys
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from http.client import HTTPException as HTTPClientException
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Event, Lock, Thread
 from typing import Iterator
+from urllib.error import URLError
 from urllib.parse import unquote, urlparse
 
 import requests
@@ -21,6 +27,8 @@ RAIZ = BASE.parent.parent
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from rag.asistente.servidor_llama import llama_activo
+from rag.infra.config import MODELO_LOCAL
 from rag.retrieval_chat import llama_pid, llamar_llm_con_metricas, parar_llama, precargar_modelo
 
 CSV_ORIGEN = RAIZ / "modelos_embeding" / "benchmark" / "datos.csv"
@@ -33,6 +41,24 @@ COLS_BASE = ["marca", "modelo", "anio", "texto", "pregunta", "numero_chunk"]
 VRAM_MAX_EXTERNA_GB = float(os.getenv("BENCHMARK_VRAM_MAX_EXTERNA_GB", "4.0"))
 VRAM_MIN_LIBRE_CRITICA_GB = float(os.getenv("BENCHMARK_VRAM_MIN_LIBRE_GB", "1.5"))
 VRAM_POLL_SEG = int(os.getenv("BENCHMARK_VRAM_POLL_SEG", "15"))
+CONTROL_HOST = os.getenv("BENCHMARK_CONTROL_HOST", "127.0.0.1")
+CONTROL_TOKEN = os.getenv("BENCHMARK_CONTROL_TOKEN", "").strip()
+CONTROL_PORT = int(os.getenv("BENCHMARK_CONTROL_PORT", "11436"))
+WEB_PAUSA_DEFECTO_S = float(os.getenv("BENCHMARK_WEB_PAUSA_SEG", "150"))
+
+_estado_lock = Lock()
+_llama_ctrl_lock = Lock()
+_web_ctrl_lock = Lock()
+_pausa_web_hasta = 0.0
+_pausa_solicitada = Event()
+_pausa_liberada = Event()
+_pausa_liberada.set()
+_benchmark_en_pausa = Event()
+_benchmark_en_pausa.set()
+_benchmark_llama_activo = False
+_chatbot_llama_gestionado = False
+_interrumpido_por_pausa = False
+_modelo_benchmark_actual: str | None = None
 
 
 @dataclass(frozen=True)
@@ -174,6 +200,8 @@ def descargar_gguf(url: str, destino: Path) -> bool:
                         continue
                     f.write(chunk)
                     descargado += len(chunk)
+                    if _chatbot_llama_gestionado and not _pausa_web_activa():
+                        _cerrar_chatbot_si_gestionado()
                     if total > 0:
                         pct = int(descargado * 100 / total)
                         if pct >= ultimo_pct + 5 or pct == 100:
@@ -313,26 +341,236 @@ def vram_saturada(pid_llama: int | None, *, min_libre_gb: float = 0.0) -> tuple[
     return False, ""
 
 
+def _pausa_web_activa() -> bool:
+    with _estado_lock:
+        if time.monotonic() < _pausa_web_hasta:
+            return True
+        _pausa_solicitada.clear()
+        return False
+
+
+def _estado_control() -> dict:
+    with _estado_lock:
+        restante = max(0.0, _pausa_web_hasta - time.monotonic())
+        modelo_bench = _modelo_benchmark_actual
+        bench_llama = _benchmark_llama_activo
+        chat_llama = _chatbot_llama_gestionado
+    return {
+        "activo": True,
+        "pausado": _benchmark_en_pausa.is_set(),
+        "pausa_web": restante > 0.0,
+        "modelo_benchmark": modelo_bench,
+        "llama_benchmark_activo": bench_llama,
+        "modelo_chat_activo": chat_llama,
+        "segundos_restantes": round(restante, 1),
+    }
+
+
+def _cerrar_chatbot_si_gestionado() -> None:
+    global _chatbot_llama_gestionado
+    with _llama_ctrl_lock:
+        if _chatbot_llama_gestionado:
+            parar_llama()
+            _chatbot_llama_gestionado = False
+            print("[Reanudando] Modelo del chatbot web descargado.", flush=True)
+
+
+def _liberar_llama_benchmark(*, interrumpir: bool = False) -> None:
+    global _benchmark_llama_activo, _interrumpido_por_pausa
+    with _llama_ctrl_lock:
+        if _benchmark_llama_activo:
+            if interrumpir:
+                _interrumpido_por_pausa = True
+            parar_llama()
+            _benchmark_llama_activo = False
+        _benchmark_en_pausa.set()
+
+
+def _solicitar_pausa_web(
+    ttl: float = WEB_PAUSA_DEFECTO_S,
+    *,
+    cargar_chatbot: bool = False,
+    modelo_chat: str = "",
+    esperar: bool = True,
+) -> dict:
+    global _pausa_web_hasta, _chatbot_llama_gestionado
+    ttl = max(10.0, min(float(ttl), 600.0))
+    ya_activa = _pausa_web_activa()
+    with _estado_lock:
+        _pausa_web_hasta = max(_pausa_web_hasta, time.monotonic() + ttl)
+        _pausa_solicitada.set()
+        _pausa_liberada.clear()
+    if not ya_activa:
+        print(f"[Pausa Web] Solicitud recibida del chatbot web (lease {ttl:.0f}s).", flush=True)
+
+    if esperar:
+        if not _benchmark_en_pausa.wait(timeout=3.0):
+            _liberar_llama_benchmark(interrumpir=True)
+            _benchmark_en_pausa.wait(timeout=10.0)
+
+        if cargar_chatbot and _pausa_web_activa():
+            objetivo = modelo_chat or MODELO_LOCAL
+            with _web_ctrl_lock:
+                if _pausa_web_activa() and not llama_activo(timeout=0.8, modelo=objetivo):
+                    with _llama_ctrl_lock:
+                        if not _benchmark_llama_activo and _pausa_web_activa():
+                            try:
+                                print(f"[Pausa Web] Cargando modelo del chatbot ({Path(objetivo).name})...", flush=True)
+                                precargar_modelo(objetivo)
+                                _chatbot_llama_gestionado = True
+                            except (OSError, TimeoutError, RuntimeError) as exc:
+                                print(f"[Pausa Web] Error cargando chatbot ({objetivo}): {exc}", flush=True)
+
+    return _estado_control()
+
+
+def _liberar_pausa_web() -> dict:
+    global _pausa_web_hasta
+    with _estado_lock:
+        estaba_pausado = _pausa_web_hasta > 0.0
+        _pausa_web_hasta = 0.0
+        _pausa_solicitada.clear()
+    _cerrar_chatbot_si_gestionado()
+    _pausa_liberada.set()
+    if estaba_pausado:
+        print("[Reanudando] El chatbot web liberó la GPU.", flush=True)
+    return _estado_control()
+
+
+class _ControlBenchmarkHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args) -> None:
+        return
+
+    def _responder_json(self, estado: int, payload: dict) -> None:
+        cuerpo = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(estado)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def _leer_json(self) -> dict:
+        tam = int(self.headers.get("Content-Length") or 0)
+        if tam <= 0:
+            return {}
+        try:
+            return json.loads(self.rfile.read(min(tam, 65536)).decode("utf-8"))
+        except ValueError:
+            return {}
+
+    def _autorizar(self) -> bool:
+        if not CONTROL_TOKEN:
+            return ipaddress.ip_address(self.client_address[0]).is_loopback
+        recibido = self.headers.get("Authorization", "").encode("utf-8")
+        esperado = f"Bearer {CONTROL_TOKEN}".encode("utf-8")
+        return hmac.compare_digest(recibido, esperado)
+
+    def do_GET(self) -> None:
+        if not self._autorizar():
+            self._responder_json(401, {"error": "No autorizado"})
+            return
+        if self.path.rstrip("/") == "/estado":
+            self._responder_json(200, _estado_control())
+            return
+        self._responder_json(404, {"error": "No encontrado"})
+
+    def do_POST(self) -> None:
+        if not self._autorizar():
+            self._responder_json(401, {"error": "No autorizado"})
+            return
+        ruta = self.path.rstrip("/")
+        if ruta == "/pausar":
+            datos = self._leer_json()
+            estado = _solicitar_pausa_web(
+                ttl=float(datos.get("ttl") or WEB_PAUSA_DEFECTO_S),
+                cargar_chatbot=bool(datos.get("cargar_chatbot", False)),
+                modelo_chat=str(datos.get("modelo") or ""),
+                esperar=bool(datos.get("esperar", True)),
+            )
+            self._responder_json(200, estado)
+            return
+        if ruta == "/reanudar":
+            self._responder_json(200, _liberar_pausa_web())
+            return
+        self._responder_json(404, {"error": "No encontrado"})
+
+
+class _ControlServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def _iniciar_servidor_control() -> _ControlServer | None:
+    if CONTROL_HOST not in {"127.0.0.1", "localhost"} and not CONTROL_TOKEN:
+        print("[Aviso] El control del benchmark fuera de loopback requiere BENCHMARK_CONTROL_TOKEN.", flush=True)
+        return None
+    try:
+        servidor = _ControlServer((CONTROL_HOST, CONTROL_PORT), _ControlBenchmarkHandler)
+    except OSError as exc:
+        print(f"[Aviso] No se pudo abrir el puerto de control {CONTROL_HOST}:{CONTROL_PORT}: {exc}", flush=True)
+        return None
+    Thread(target=servidor.serve_forever, daemon=True).start()
+    print(f"[Control] Escuchando peticiones de pausa en {CONTROL_HOST}:{CONTROL_PORT}", flush=True)
+    return servidor
+
+
 def esperar_vram_disponible(motivo: str, *, min_libre_gb: float = 0.0) -> float:
-    """Pausa el benchmark mientras la GPU tenga demasiada VRAM ocupada por otros procesos."""
+    """Pausa el benchmark mientras el chatbot web esté activo o la GPU tenga VRAM ocupada."""
+    pausa_web = _pausa_web_activa()
+    if not pausa_web:
+        _cerrar_chatbot_si_gestionado()
     saturada, detalle = vram_saturada(None, min_libre_gb=min_libre_gb)
-    if not saturada:
+    if not pausa_web and not saturada:
         return 0.0
 
     t_ini = time.monotonic()
-    print(f"[Pausa VRAM] {motivo}: {detalle}. Esperando a que baje la VRAM...", flush=True)
+    if pausa_web:
+        print(f"[Pausa Web] {motivo}: chatbot web activo. Esperando a que termine...", flush=True)
+    else:
+        print(f"[Pausa VRAM] {motivo}: {detalle}. Esperando a que baje la VRAM...", flush=True)
     ultimo_aviso = t_ini
+    en_pausa_web = pausa_web
     while True:
-        time.sleep(VRAM_POLL_SEG)
+        if _pausa_web_activa():
+            en_pausa_web = True
+            _pausa_liberada.wait(timeout=1.0)
+            ahora = time.monotonic()
+            if ahora - ultimo_aviso >= 300:
+                print(f"[Pausa Web] Sigue esperando al chatbot ({ahora - t_ini:.0f}s)...", flush=True)
+                ultimo_aviso = ahora
+            continue
+        if en_pausa_web:
+            _cerrar_chatbot_si_gestionado()
+            en_pausa_web = False
         saturada, detalle = vram_saturada(None, min_libre_gb=min_libre_gb)
         if not saturada:
             esperado = time.monotonic() - t_ini
-            print(f"[Reanudando] VRAM disponible tras {esperado:.0f}s.", flush=True)
+            print(f"[Reanudando] Disponible tras {esperado:.0f}s.", flush=True)
             return esperado
+        _pausa_liberada.wait(timeout=VRAM_POLL_SEG)
         ahora = time.monotonic()
         if ahora - ultimo_aviso >= 300:
             print(f"[Pausa VRAM] Sigue esperando ({ahora - t_ini:.0f}s): {detalle}", flush=True)
             ultimo_aviso = ahora
+
+
+def _cargar_llama_benchmark(ruta: Path) -> int | None:
+    global _benchmark_llama_activo, _interrumpido_por_pausa
+    with _llama_ctrl_lock:
+        if _pausa_web_activa():
+            _benchmark_llama_activo = False
+            _benchmark_en_pausa.set()
+            return None
+        _benchmark_en_pausa.clear()
+        try:
+            precargar_modelo(str(ruta))
+            _benchmark_llama_activo = True
+            _interrumpido_por_pausa = False
+            return llama_pid()
+        except BaseException:
+            _benchmark_llama_activo = False
+            _benchmark_en_pausa.set()
+            raise
 
 
 def pausar_si_vram_saturada(
@@ -341,16 +579,26 @@ def pausar_si_vram_saturada(
     min_libre_gb: float,
     motivo: str,
 ) -> tuple[int | None, float]:
-    """Si otro proceso satura la VRAM mientras corre el benchmark, descarga llama-server, espera y recarga."""
+    """Si el chatbot web solicita pausa o la VRAM está saturada, libera llama-server, espera y recarga."""
+    pausa_web = _pausa_web_activa()
     saturada, detalle = vram_saturada(pid_llama, min_libre_gb=0.0)
-    if not saturada:
+    if not pausa_web and not saturada and _benchmark_llama_activo:
         return pid_llama, 0.0
 
-    print(f"[Pausa VRAM] {motivo}: {detalle}. Liberando llama-server...", flush=True)
-    parar_llama()
-    esperado = esperar_vram_disponible(motivo, min_libre_gb=min_libre_gb)
-    precargar_modelo(str(ruta))
-    return llama_pid(), esperado
+    if pausa_web:
+        print(f"[Pausa Web] {motivo}: chatbot web activo. Liberando llama-server...", flush=True)
+    elif not _benchmark_llama_activo:
+        print(f"[Pausa Web] {motivo}: esperando para recargar modelo del benchmark...", flush=True)
+    else:
+        print(f"[Pausa VRAM] {motivo}: {detalle}. Liberando llama-server...", flush=True)
+
+    _liberar_llama_benchmark(interrumpir=False)
+    t_ini = time.monotonic()
+    while True:
+        esperar_vram_disponible(motivo, min_libre_gb=min_libre_gb)
+        nuevo_pid = _cargar_llama_benchmark(ruta)
+        if nuevo_pid is not None or not _pausa_web_activa():
+            return nuevo_pid, time.monotonic() - t_ini
 
 
 def cargar_stats() -> dict[str, dict[str, float]]:
@@ -543,11 +791,14 @@ def evaluar_ranking(
 
 
 def main() -> None:
+    global _modelo_benchmark_actual
+    os.environ["ENGINEX_BENCHMARK_PROCESS"] = "1"
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
     try:
         os.nice(10)
     except OSError:
         pass
+    servidor_control = _iniciar_servidor_control()
     modelos = cargar_modelos()
     cols, filas = cargar_o_inicializar_csv()
     stats = cargar_stats()
@@ -571,6 +822,7 @@ def main() -> None:
             pendientes = [i for i, f in enumerate(filas) if not f.get(col)]
             if not pendientes:
                 continue
+            _modelo_benchmark_actual = alias
             print(f"\n[Respuestas] Preparando {alias} ({len(pendientes)}/{len(filas)} pendientes)...")
             esperar_vram_disponible(f"Antes de descargar {alias}")
             with modelo_en_disco(spec) as ruta:
@@ -578,8 +830,7 @@ def main() -> None:
                 min_libre = vram_necesaria_modelo_gb(spec.rutas, info_gpu[2]) if info_gpu is not None else 0.0
                 esperar_vram_disponible(f"Antes de cargar {alias}", min_libre_gb=min_libre)
                 vram_base = vram_nvidia_smi()
-                precargar_modelo(str(ruta))
-                pid_llama = llama_pid()
+                pid_llama = _cargar_llama_benchmark(ruta)
                 tiempos_q: list[float] = []
                 vrams_q: list[float] = []
                 ttfts_q: list[float] = []
@@ -588,12 +839,24 @@ def main() -> None:
                 t_total_ini = time.monotonic()
                 try:
                     for n, idx in enumerate(pendientes, 1):
-                        pid_llama, pausa = pausar_si_vram_saturada(
-                            ruta, pid_llama, min_libre, f"Respuestas {alias}"
-                        )
-                        tiempo_pausa += pausa
-                        t_q = time.monotonic()
-                        resp_texto, m_llm = responder_pregunta(ruta, filas[idx])
+                        while True:
+                            pid_llama, pausa = pausar_si_vram_saturada(
+                                ruta, pid_llama, min_libre, f"Respuestas {alias}"
+                            )
+                            tiempo_pausa += pausa
+                            t_q = time.monotonic()
+                            try:
+                                resp_texto, m_llm = responder_pregunta(ruta, filas[idx])
+                                break
+                            except (OSError, URLError, HTTPClientException, TimeoutError, ValueError) as exc:
+                                if not (_pausa_web_activa() or _interrumpido_por_pausa):
+                                    raise
+                                tiempo_pausa += time.monotonic() - t_q
+                                print(
+                                    f"[Pausa Web] Respuesta interrumpida ({type(exc).__name__}); "
+                                    f"se reintentará chunk {filas[idx]['numero_chunk']}.",
+                                    flush=True,
+                                )
                         filas[idx][col] = resp_texto
                         tiempos_q.append(time.monotonic() - t_q)
                         if m_llm.get("ttft_s") is not None:
@@ -606,7 +869,8 @@ def main() -> None:
                         guardar_csv(cols, filas)
                         print(f"  {alias} [{n}/{len(pendientes)}] chunk {filas[idx]['numero_chunk']}")
                 finally:
-                    parar_llama()
+                    _liberar_llama_benchmark(interrumpir=False)
+                    _modelo_benchmark_actual = None
                     if tiempos_q:
                         entrada = stats.setdefault(alias, {})
                         n_prev = int(entrada.get("muestras", 0))
@@ -676,20 +940,31 @@ def main() -> None:
             ]
             if not pendientes:
                 continue
+            _modelo_benchmark_actual = juez
             print(f"\n[Evaluación] Preparando {juez} ({len(pendientes)} preguntas por rankear)...")
             esperar_vram_disponible(f"Antes de descargar juez {juez}")
             with modelo_en_disco(spec) as ruta:
                 info_gpu = vram_info_gb()
                 min_libre = vram_necesaria_modelo_gb(spec.rutas, info_gpu[2]) if info_gpu is not None else 0.0
                 esperar_vram_disponible(f"Antes de cargar juez {juez}", min_libre_gb=min_libre)
-                precargar_modelo(str(ruta))
-                pid_llama = llama_pid()
+                pid_llama = _cargar_llama_benchmark(ruta)
                 try:
                     for n, idx in enumerate(pendientes, 1):
-                        pid_llama, _ = pausar_si_vram_saturada(
-                            ruta, pid_llama, min_libre, f"Evaluación {juez}"
-                        )
-                        res_fila = evaluar_ranking(ruta, juez, filas[idx], autores)
+                        while True:
+                            pid_llama, _ = pausar_si_vram_saturada(
+                                ruta, pid_llama, min_libre, f"Evaluación {juez}"
+                            )
+                            try:
+                                res_fila = evaluar_ranking(ruta, juez, filas[idx], autores)
+                                break
+                            except (OSError, URLError, HTTPClientException, TimeoutError, ValueError) as exc:
+                                if not (_pausa_web_activa() or _interrumpido_por_pausa):
+                                    raise
+                                print(
+                                    f"[Pausa Web] Evaluación interrumpida ({type(exc).__name__}); "
+                                    f"se reintentará chunk {filas[idx]['numero_chunk']}.",
+                                    flush=True,
+                                )
                         for autor, (r_val, c_val) in res_fila.items():
                             filas[idx][f"eval_{juez}_a_{autor}_resp"] = str(r_val)
                             filas[idx][f"eval_{juez}_a_{autor}_comp"] = str(c_val)
@@ -698,10 +973,15 @@ def main() -> None:
                         resumen = ", ".join(f"{a}: r={r}/rank={c}" for a, (r, c) in res_fila.items())
                         print(f"  {juez} [{n}/{len(pendientes)}] chunk {filas[idx]['numero_chunk']} -> {resumen}")
                 finally:
-                    parar_llama()
+                    _liberar_llama_benchmark(interrumpir=False)
+                    _modelo_benchmark_actual = None
                     generar_resultados(modelos, cols, filas, stats)
     finally:
-        parar_llama()
+        _liberar_llama_benchmark(interrumpir=False)
+        _cerrar_chatbot_si_gestionado()
+        if servidor_control is not None:
+            servidor_control.shutdown()
+            servidor_control.server_close()
 
     generar_resultados(modelos, cols, filas, stats)
     print(f"\nBenchmark completado y guardado en {CSV_LOCAL} y {RES_CSV}")

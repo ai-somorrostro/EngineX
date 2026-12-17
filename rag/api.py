@@ -39,7 +39,9 @@ from rag.asistente import (
     llama_activo,
     llama_pid,
     manuales_del_modelo,
+    pausar_benchmark,
     precargar_modelo,
+    reanudar_benchmark,
     recuperar_documentos,
     responder_con_fuentes,
 )
@@ -332,9 +334,12 @@ def _vigilar_inactividad():
         if not ultimo or cargando:
             continue
         if time.monotonic() - ultimo >= TIMEOUT_INACTIVIDAD_S:
-            if llama_pid() is not None:
+            modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+            if llama_pid() is not None or embedder_cargado() or llama_activo(modelo=modelo):
                 liberar_embedder()
                 descargar_modelo()
+            else:
+                reanudar_benchmark()
             with _ping_lock:
                 if _ultimo_ping == ultimo:
                     _ultimo_ping = 0.0
@@ -351,16 +356,20 @@ def _registrar_actividad():
 
 def _asegurar_modelo_cargado():
     global _cargando_modelo
+    modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+    if embedder_cargado() and llama_activo(modelo=modelo):
+        pausar_benchmark(modelo, esperar=False)
+        return
     with _ping_lock:
-        if _cargando_modelo or (embedder_cargado() and llama_activo()):
+        if _cargando_modelo:
             return
         _cargando_modelo = True
 
     def _cargar():
         global _cargando_modelo
         try:
+            pausar_benchmark(modelo, esperar=False)
             obtener_embedder()
-            modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
             try:
                 precargar_modelo(modelo)
             except (OSError, TimeoutError, RuntimeError):
@@ -376,7 +385,8 @@ def _asegurar_modelo_cargado():
 def ping_chat():
     _registrar_actividad()
     _asegurar_modelo_cargado()
-    cargado = embedder_cargado() and llama_activo() and (not _cargando_modelo)
+    modelo = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
+    cargado = embedder_cargado() and llama_activo(modelo=modelo) and (not _cargando_modelo)
     return {"ok": True, "cargado": cargado, "cargando": _cargando_modelo}
 
 
@@ -432,12 +442,36 @@ def _catalogo_modelos() -> dict[str, list[str]]:
     return _catalogo_modelos_cache
 
 
+def _consulta_con_vehiculo_explicito(mensaje: str, catalogo: dict[str, list[str]]) -> dict | None:
+    """Resuelve preguntas con un único vehículo escrito de forma inequívoca."""
+    texto = mensaje.casefold()
+    if not re.match(r"^\s*¿?\s*(?:qué|que|cómo|como|cuál|cual|dónde|donde|cuánto|cuanto|what|how|where)\b", texto):
+        return None
+    if re.search(r"\b(?:compar\w*|versus|vs|catálogo|catalogo|listar|ranking|top)\b", texto):
+        return None
+    coincidencias = set()
+    for marca, modelos in catalogo.items():
+        for modelo in modelos:
+            nombre = r"[-\s]*".join(re.escape(p) for p in re.split(r"[-\s]+", modelo.casefold()))
+            patron = rf"(?<!\w){re.escape(marca.casefold())}\s+{nombre}\s+(?:(?:de|del)\s+)?(19\d{{2}}|20\d{{2}}|2100)(?!\w)"
+            for resultado in re.finditer(patron, texto):
+                coincidencias.add((marca, modelo, int(resultado[1])))
+    if len(coincidencias) != 1:
+        return None
+    marca, modelo, anio = coincidencias.pop()
+    return {"marca": marca, "modelo": modelo, "anio": anio, "es_pregunta": True}
+
+
 @app.post("/chat/interpretar", response_model=InterpretarSalida)
 def interpretar_chat(datos: InterpretarEntrada):
     _registrar_actividad()
     modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
     try:
         cat = _catalogo_modelos()
+        vehiculo = _consulta_con_vehiculo_explicito(datos.mensaje, cat)
+        if vehiculo is not None:
+            _asegurar_modelo_cargado()
+            return InterpretarSalida(**vehiculo)
         res = interpretar_coche(
             datos.mensaje,
             datos.marca,
@@ -481,6 +515,7 @@ def responder_chat(datos: PreguntaChat):
 
 def _responder_chat(datos, **opciones):
     _registrar_actividad()
+    pausar_benchmark(os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL), esperar=False)
     resultado = resolver_pregunta(datos, castellano=True, anterior=datos.anterior, **opciones)
     if isinstance(resultado, Respuesta):
         _registrar_consulta_historial(resultado)

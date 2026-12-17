@@ -182,7 +182,11 @@ window.addEventListener("hashchange", () => {
   actualizarNavegacion(new URL(location.href));
 });
 
-const esRutaConModelo = () => location.pathname === "/" || location.pathname === "/asistente";
+const esRutaConModelo = () => (
+  location.pathname === "/"
+  || location.pathname === "/asistente"
+  || Boolean(document.querySelector(".asistente-flotante .asistente-panel:not([hidden])"))
+);
 let temporizadorPing = null;
 
 function programarPing(esperaMs) {
@@ -191,7 +195,7 @@ function programarPing(esperaMs) {
 }
 
 async function enviarPing() {
-  if (!esRutaConModelo()) {
+  if (document.hidden || !esRutaConModelo()) {
     programarPing(20000);
     return;
   }
@@ -209,5 +213,9 @@ async function enviarPing() {
   }
   programarPing(siguienteMs);
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && esRutaConModelo()) enviarPing();
+});
 
 enviarPing();

@@ -23,7 +23,9 @@ from rag.asistente.llm import (
     llamar_llm_con_metricas,
     llamar_ollama,
     parar_llama,
+    pausar_benchmark,
     precargar_modelo,
+    reanudar_benchmark,
     responder_con_fuentes,
 )
 
@@ -50,7 +52,9 @@ __all__ = [
     "manuales_del_modelo",
     "mostrar_catalogo",
     "parar_llama",
+    "pausar_benchmark",
     "precargar_modelo",
+    "reanudar_benchmark",
     "recuperar_documentos",
     "responder_con_fuentes",
 ]
