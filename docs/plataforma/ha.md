@@ -1,7 +1,7 @@
 # Procedimiento de la prueba de alta disponibilidad
 
 El objetivo es demostrar que el clúster sigue respondiendo si se cae un nodo y
-que se recupera al volver a arrancarlo. Con tres nodos `master,data,ingest` el
+que se recupera al volver a arrancarlo. Con tres nodos `master,data` el
 quórum es 2: se puede perder **un** nodo, no dos.
 
 ## Material
@@ -45,7 +45,7 @@ ES_URL=http://127.0.0.1:9201 \
 
 Comprueba en la captura:
 
-- `status: yellow` (no `red`), `number_of_nodes: 2`;
+- `number_of_nodes: 2`, con estado amarillo durante la recuperación de réplicas o verde si ya se reasignaron;
 - los conteos no cambian;
 - las dos búsquedas devuelven resultados;
 - Kibana sigue en `available`;
@@ -60,9 +60,13 @@ until curl -s http://127.0.0.1:9200/_cluster/health | grep -q '"status":"green"'
 done
 ```
 
-En las VMs, el equivalente es `Ctrl+C` en la consola del nodo o
-`sudo systemctl stop elasticsearch`, y volver a arrancarlo con
-`sudo systemctl start elasticsearch`.
+En las VMs usa `sudo systemctl stop elasticsearch` en el nodo elegido y
+`sudo systemctl start elasticsearch` para recuperarlo. Ejecuta `estado.sh` contra
+un nodo superviviente con `ES_URL=https://IP_SUPERVIVIENTE:9200`,
+`ES_CA_CERT=certs-distribuido/ca/ca.crt` y la clave `DEV_API_KEY` en el entorno.
+Guarda una captura inicial, una por cada nodo parado y una de la recuperación
+después de cada parada. Compara los conteos de todos los índices incluidos y
+ejecuta la misma búsqueda desde Kibana, con los tres hosts configurados.
 
 ## Apagado total y arranque en orden
 

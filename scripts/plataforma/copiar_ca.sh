@@ -7,7 +7,11 @@
 set -euo pipefail
 
 RAIZ="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-COMPOSE=(docker compose -f "$RAIZ/docker-compose.yml")
+COMPOSE_FILE_ACTUAL="${COMPOSE_FILE:-$RAIZ/docker-compose.yml}"
+if [[ "$COMPOSE_FILE_ACTUAL" != /* ]]; then
+  COMPOSE_FILE_ACTUAL="$RAIZ/$COMPOSE_FILE_ACTUAL"
+fi
+COMPOSE=(docker compose -f "$COMPOSE_FILE_ACTUAL")
 
 mkdir -p "$RAIZ/certs"
 

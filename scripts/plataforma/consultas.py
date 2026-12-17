@@ -9,8 +9,8 @@ Uso:
 Credenciales (en .env o en el entorno):
     ES_URL           por defecto https://127.0.0.1:9200
     ES_CA_CERT       ruta a certs/ca.crt
-    ELASTIC_API_KEY  API key codificada (preferida)
-    ELASTIC_PASSWORD contraseña de elastic (solo si no hay API key)
+    DEV_API_KEY      clave de solo lectura (id:api_key o base64)
+    ELASTIC_INDEX    índice de los manuales si se usa uno distinto al inicial
 
 Las consultas con la clave `paginacion` ejecutan una segunda página con
 `search_after` a partir del último resultado de la primera.
@@ -19,6 +19,7 @@ Las consultas con la clave `paginacion` ejecutan una segunda página con
 from __future__ import annotations
 
 import argparse
+from base64 import b64encode
 import json
 import os
 import sys
@@ -52,12 +53,11 @@ def cliente():
         opciones["ca_certs"] = ca
         opciones["verify_certs"] = True
 
-    api_key = os.getenv("ELASTIC_API_KEY")
-    password = os.getenv("ELASTIC_PASSWORD")
-    if api_key:
+    if url.startswith("https"):
+        api_key = os.environ["DEV_API_KEY"]
+        if ":" in api_key:
+            api_key = b64encode(api_key.encode()).decode("ascii")
         opciones["api_key"] = api_key
-    elif password:
-        opciones["basic_auth"] = ("elastic", password)
 
     return Elasticsearch(**opciones)
 
@@ -83,6 +83,8 @@ def resumir(nombre: str, respuesta: dict, limite: int = 3) -> None:
 def ejecutar(es, fichero: Path, limite: int) -> None:
     datos = json.loads(fichero.read_text(encoding="utf-8"))
     indice = datos["index"]
+    if indice == "enginex-manuales":
+        indice = os.getenv("ELASTIC_INDEX") or indice
     cuerpo = dict(datos["body"])
     paginacion = datos.pop("paginacion", None)
 

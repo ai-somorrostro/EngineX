@@ -49,14 +49,17 @@ El LLM (`Qwen4-35B-A3B-UD-Q4_K_XL` vía `llama-server`) **no** debe aportar cono
 
 Cada respuesta de la API (`Respuesta` en `rag/api.py`) expone de forma estructurada:
 - **Estado de la respuesta (`estado`):** `respondida`, `sin_evidencia` o `sin_manual`.
-- **Fuentes utilizadas (`fuentes`):** lista de objetos `Fuente` con:
-  - `manual`: ruta relativa del PDF oficial.
-  - `pagina`: número de página exacto del PDF.
-  - `url`: enlace directo `/manuales/...#page=N` para abrir el PDF en esa página.
-  - `fragmento`: texto relevante recuperado del manual que respalda la respuesta.
-  - `puntuacion`: puntuación de recuperación asignada por Elasticsearch (`_score` o RRF).
-  - `imagenes`: enlaces `/imagenes/...` a las ilustraciones verificadas de esa página.
+- **Citas inline `[F1]`, `[F2]` y verificación:** `responder_con_fuentes` exige al LLM etiquetar cada afirmación con `[F<n>]` apuntando al fragmento recuperado correspondiente. `rag/api.py` filtra mediante `numeros_validos` cualquier etiqueta fuera de rango para impedir citas inventadas.
+- **Fuentes citadas (`fuentes`) vs. candidatos recuperados (`recuperados`):** ambos exponen `numero`, `citada` (`True`/`False`), `manual`, `pagina`, `url` (`/manuales/...#page=N`), `fragmento` (texto exacto del manual), `puntuacion` (`_score` de Elasticsearch / RRF) e `imagenes`. Así el usuario y el evaluador pueden comprobar tanto por qué se recuperaron los 5 candidatos como qué fragmento respalda cada frase.
+  - *Ejemplo real (`Mazda CX-30 2026`, TPMS):* la respuesta cita `[F1]` («El TPMS monitorea la presión de aire de cada neumático... [F1]») respaldada por la página `219` con `puntuacion: 1.6760417` sobre `5` candidatos recuperados.
 - **Traza del agente (`traza`):** lista cronológica de pasos en `POST /chat/agente` indicando herramienta elegida, motivo, parámetros, resultados obtenidos y latencia por paso.
 - **Latencia total (`tiempo_respuesta_ms`):** tiempo completo de resolución registrado también en `enginex-historial` para su análisis en Kibana.
+
+---
+
+## 4. Pruebas integradas y robustez
+
+- **Validación HTTP integrada (`scripts/validar_asistente_mia.py`):** prueba el asistente en vivo con pares `es`/`en` para Mazda (`CX-30 2026`, `CX-30 2023`) y Audi (`Q7 2026`), una consulta sin evidencia (`sin_evidencia`), un vehículo sin manual (`sin_manual`), selección ambigua de año (`elegir_anio`), `/catalogo`, protección de `/historial` y aislamiento/borrado de `/conversaciones`. Resultados en [docs/evidencias/mejoras/mia-validacion.jsonl](evidencias/mejoras/mia-validacion.jsonl).
+- **Pruebas unitarias (`rag/tests/test_mia_pipeline.py`):** verifican `ElegirAnio`, `sin_manual`, filtrado de citas `[F9]` inválidas, preservación de `recuperados`, límites Pydantic, bloqueo de *path traversal* y autenticación Bearer en `GET /historial` (`6/6` OK).
 
 Para el detalle de métricas de evaluación, análisis de errores, riesgos, privacidad, seguridad y sesgos, consultar [evaluacion-asistente.md](evaluacion-asistente.md).

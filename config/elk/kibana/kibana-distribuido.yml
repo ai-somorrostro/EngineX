@@ -1,9 +1,9 @@
 # Configuración de Kibana para el perfil distribuido.
 #
 # Kibana corre en Docker en el portátil y habla con las tres VMs por HTTPS.
-# Los hosts y la CA llegan por variables de entorno desde docker-compose.yml:
+# Los hosts y la CA llegan por variables de entorno desde docker-compose.plataforma.yml:
 #
-#   ELASTICSEARCH_HOSTS=https://<ip1>:9200,https://<ip2>:9200,https://<ip3>:9200
+#   ELASTICSEARCH_HOSTS=["https://<ip1>:9200","https://<ip2>:9200","https://<ip3>:9200"]
 #   ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES=/usr/share/kibana/config/certs/ca/ca.crt
 #
 # No se fijan aquí para no repetir las IPs en dos sitios.

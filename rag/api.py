@@ -1,5 +1,5 @@
-import hmac
 import base64
+import hmac
 import io
 import json
 import logging
@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Query, Response, Header
+from fastapi import FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from PIL import Image
 from pydantic import BaseModel, Field, StringConstraints
@@ -185,16 +185,16 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
     indice = os.getenv("ELASTIC_INDEX", "enginex-manuales")
     modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
     consulta = datos.pregunta
+    buscando_manual = {
+        "fase": "buscando",
+        "detalle": f"Buscando información del {datos.marca} {datos.modelo}",
+    }
 
     try:
         anio = datos.anio
         hay_manual = True
         if anio is None or any(c.isdigit() for c in modelo):
-            nombre_coche = " ".join(p for p in (datos.marca, datos.modelo) if p).strip()
-            avisar({
-                "fase": "pensando",
-                "detalle": f"Buscando información del {nombre_coche}" if nombre_coche else "Buscando información en el manual",
-            })
+            avisar(buscando_manual)
             manuales = manuales_del_modelo(url, indice, marca, modelo)
             if anio is None and len(manuales) > 1:
                 return ElegirAnio(anios=sorted(manuales, reverse=True))
@@ -220,11 +220,7 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
                     logging.getLogger(__name__).warning(
                         "Traducción fallida (%s); búsqueda con la consulta original", type(error).__name__
                     )
-            nombre_coche = " ".join(p for p in (datos.marca, datos.modelo) if p).strip()
-            avisar({
-                "fase": "buscando",
-                "detalle": f"Buscando información del {nombre_coche}" if nombre_coche else "Buscando información en el manual",
-            })
+            avisar(buscando_manual)
             if datos.agente:
                 documentos, traza, _ = ejecutar_agente_busqueda(
                     consulta, obtener_embedder(), url, indice,
@@ -251,7 +247,7 @@ def resolver_pregunta(datos: Pregunta, *, castellano=False, anterior="", avisar=
         if documentos:
             extracto = " ".join((documentos[0].get("text") or "").split())[:130]
             avisar({
-                "fase": "generando",
+                "fase": "escribiendo",
                 "detalle": "Pensando",
                 "pensamiento": f"{extracto}…" if extracto else "",
             })

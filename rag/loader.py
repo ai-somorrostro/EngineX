@@ -120,10 +120,13 @@ def csv_sections(path: Path):
         return
 
     df = df.rename({col: col.strip() for col in df.columns})
+    centinelas = {"", "NA", "N/A", "null", "None"}
     df = df.with_columns(
-        pl.when(pl.col(col).str.strip_chars() != "")
-        .then(pl.col(col).str.replace_all(r"\s+", " ").str.strip_chars())
-        .otherwise(None)
+        pl.when(
+            pl.col(col).str.strip_chars().is_in(centinelas)
+        )
+        .then(None)
+        .otherwise(pl.col(col).str.replace_all(r"\s+", " ").str.strip_chars())
         .alias(col)
         for col in df.columns
     )

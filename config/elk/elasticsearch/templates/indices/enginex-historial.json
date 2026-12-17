@@ -9,6 +9,14 @@
     },
     "mappings": {
       "dynamic": false,
+      "runtime": {
+        "marca_normalizada": {
+          "type": "keyword",
+          "script": {
+            "source": "if (doc['marca'].size() != 0) { String marca = doc['marca'].value.trim().toLowerCase(Locale.ROOT); if (!marca.isEmpty()) emit(marca); }"
+          }
+        }
+      },
       "properties": {
         "fecha": { "type": "date" },
         "pregunta": {

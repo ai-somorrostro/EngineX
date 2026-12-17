@@ -1,0 +1,2 @@
+No se pudo guardar una pregunta de EngineX en Elasticsearch (<urlopen error servicio de prueba no disponible>)
+La respuesta se conserva y el aviso no incluye el contenido de la pregunta.

@@ -1,6 +1,8 @@
 # Pipelines de Logstash
 
-`config/elk/logstash/pipelines.yml` declara tres pipelines independientes. Cada
+`config/elk/logstash/pipelines.yml` declara los tres pipelines del perfil de plataforma. En el entorno local activo,
+`pipelines-local.yml` carga `enginex-documents` y `enginex-scraping-logs`. Ambos
+entornos usan la misma entrada y el mismo filtro Grok de scraping. Cada
 uno tiene su propio directorio para que Logstash no cargue el mismo `.conf` dos
 veces.
 
@@ -20,8 +22,7 @@ veces.
 - **Salida**: `enginex-documents`, `document_id = id`. La plantilla
   `enginex-documents` es `dynamic:false`, así que los campos ECS del input HTTP
   no rompen el mapping.
-- Autenticación: `LOGSTASH_API_KEY` (rol `enginex-logstash`) y TLS con la CA del
-  clúster.
+- Autenticación en plataforma: `LOGSTASH_API_KEY` y TLS con la CA. El local actual usa HTTP.
 
 Prueba manual:
 
@@ -52,8 +53,8 @@ El `grok` extrae `nivel`, `scraper`, `anio`, `filas`, `errores`,
 `mensaje` opcional. La fecha se normaliza a `@timestamp`: las líneas con `Z` se
 interpretan en UTC y las que no traen zona, en `Europe/Madrid`.
 
-Las líneas que **no** cumplen ninguno de los dos formatos llevan la etiqueta
-`_grokparsefailure_scraper` y se envían a `enginex-scraping-errores-*` con
+Las líneas malformadas o con una fecha inválida llevan la etiqueta
+`_grokparsefailure_scraper` o `_dateparsefailure` y se envían a `enginex-scraping-errores-*` con
 `mensaje` y `linea`, en lugar de perderse.
 
 Los logs se leen desde `data/logs/scraper`, montado en el contenedor como
@@ -88,8 +89,9 @@ docker compose logs -f logstash
 curl -s http://127.0.0.1:9600/_node/pipelines?pretty
 ```
 
-La API de monitorización debe listar `enginex-documentos`,
-`enginex-scraping-logs` y `enginex-carga-inicial` como `running`.
+En el local, la API lista `enginex-documents` y `enginex-scraping-logs`. La carga
+inicial del CSV se declara en plataforma. Véanse la [prueba de reinicio](evidencias/bda-seguimiento/ingesta-y-ciclo-de-vida.txt)
+y los [eventos de Mazda](evidencias/bda-seguimiento/scraping-real.txt).
 
 ## Comprobación de sintaxis
 
