@@ -64,6 +64,31 @@ async function pedirRespuesta(datos, mostrarFase) {
 
 const sinAnioExplicito = /^(?:no (?:lo )?s[eé]|sin a[nñ]o|i don.t know)$/i;
 
+let marcasCatalogo;
+
+async function esCatalogo(texto) {
+  const frase = texto.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const listar = /\b(?:lista(?:me|r|los|las)?|muestrame|catalogo|list|rank|top)\b/g;
+  if (!listar.test(frase)) return false;
+  if (/\b(?:coches|modelos|vehiculos|cars|models|vehicles|potencia|caballos|bhp|horsepower|hp|potentes)\b/.test(frase)) {
+    return true;
+  }
+  const marca = frase.replace(listar, " ").replace(/\b(?:todos?|todas?|los|las|de|por favor)\b/g, " ")
+    .replace(/[¿?¡!,.;:]/g, " ").trim().replace(/\s+/g, " ");
+  if (!marca) return false;
+  if (!marcasCatalogo) {
+    const {coches} = await pedir("/catalogo");
+    marcasCatalogo = new Set(coches.map(coche => coche.marca.toLowerCase()));
+  }
+  return marcasCatalogo.has(marca) || (marca.endsWith("s") && marcasCatalogo.has(marca.slice(0, -1)));
+}
+
+function preguntarDatos(coche) {
+  if (!coche.marca) return "¿Qué marca, modelo y año tiene el coche? Por ejemplo, Mazda CX-30 de 2026.";
+  if (!coche.modelo) return "¿Cuál es el modelo y el año?";
+  return "¿De qué año es? Si no lo sabes, escribe «sin año» para ver los manuales disponibles.";
+}
+
 function respuestaDeManual(r) {
   const textos = {
     sin_manual: "No encontré un manual indexado para ese coche y año. Escribe otros datos del coche para volver a buscar.",
@@ -81,18 +106,18 @@ export async function contestar(siguiente, texto, mostrarFase = () => {}) {
   const coche = siguiente.coche;
   const anterior = {...coche};
   mostrarFase("pensando", "Leyendo tu pregunta");
-  const historial = (siguiente.mensajes || [])
-    .slice(0, -1)
-    .slice(-6)
-    .map(m => ({rol: m.rol, texto: (m.texto || "").slice(0, 500)}));
+  if (await esCatalogo(texto)) {
+    const pregunta = texto.replace(/\baudis\b/gi, "Audi");
+    mostrarFase("buscando", "Buscando en el catálogo");
+    const datos = await pedir("/catalogo?" + new URLSearchParams({pregunta}));
+    return {texto: datos.mensaje, coches: datos.coches};
+  }
 
   const info = await pedir("/interpretar", "POST", {
     mensaje: texto,
     marca: coche.marca || "",
     modelo: coche.modelo || "",
     anio: coche.anio ?? null,
-    pendiente: siguiente.pendiente || "",
-    historial,
   });
 
   coche.marca = info.marca || "";
@@ -102,14 +127,6 @@ export async function contestar(siguiente, texto, mostrarFase = () => {}) {
   const norm = v => (v || "").toLowerCase().replace(/[-\s]/g, "");
   const cambioModelo = norm(anterior.marca) !== norm(coche.marca) || norm(anterior.modelo) !== norm(coche.modelo);
   if (cambioModelo) siguiente.anterior = "";
-
-  if (info.es_catalogo) {
-    siguiente.eligiendo = false;
-    return {
-      texto: info.respuesta || "Aquí tienes los modelos disponibles.",
-      coches: info.coches || [],
-    };
-  }
 
   if (info.es_pregunta) {
     siguiente.pendiente = texto;
@@ -121,7 +138,7 @@ export async function contestar(siguiente, texto, mostrarFase = () => {}) {
   const sinAnio = info.sin_anio || sinAnioExplicito.test(texto);
   if (!coche.marca || !coche.modelo || (coche.anio === null && !sinAnio)) {
     siguiente.eligiendo = true;
-    return {texto: info.respuesta || "¿Qué marca, modelo y año tiene el coche?"};
+    return {texto: preguntarDatos(coche)};
   }
   siguiente.eligiendo = false;
   if (!siguiente.pendiente) {
@@ -131,19 +148,19 @@ export async function contestar(siguiente, texto, mostrarFase = () => {}) {
       if (anios.length !== 1) {
         siguiente.eligiendo = true;
         return anios.length
-          ? {texto: info.respuesta || "Hay manuales de varios años. ¿Cuál es el tuyo?", anios}
-          : {texto: info.respuesta || "No encontré años disponibles en el índice para ese modelo."};
+          ? {texto: "Hay manuales de varios años. ¿Cuál es el tuyo?", anios}
+          : {texto: "Indica el año del coche. No encontré años disponibles en el índice para ese modelo."};
       }
       coche.anio = anios[0];
     }
-    return {texto: info.respuesta || "¿Qué quieres consultar sobre este coche?"};
+    return {texto: "¿Qué quieres consultar sobre este coche?"};
   }
 
   const pregunta = siguiente.pendiente;
   const seguimiento = /^(?:and\b|y\b|¿y\b|what about\b)/i.test(pregunta);
   const contexto = seguimiento ? siguiente.anterior : "";
   const etiquetaCoche = [coche.marca, coche.modelo].filter(Boolean).join(" ");
-  mostrarFase("pensando", etiquetaCoche ? `Buscando información del ${etiquetaCoche}` : "Buscando información");
+  mostrarFase("buscando", etiquetaCoche ? `Buscando información del ${etiquetaCoche}` : "Buscando información");
   const r = await pedirRespuesta({pregunta, anterior: contexto, ...coche}, mostrarFase);
   if (r.estado === "elegir_anio") {
     siguiente.eligiendo = true;

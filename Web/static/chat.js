@@ -442,7 +442,7 @@ function mostrarEscribiendo(enLinea = false) {
 const etiquetasFase = {
   pensando: "Pensando",
   buscando: "Buscando información",
-  generando: "Pensando",
+  generando: "Escribiendo",
 };
 
 const esperar = ms => new Promise(resolver => setTimeout(resolver, ms));
@@ -529,8 +529,9 @@ function enviar(texto) {
     const enPagina = !abrirBtn && presentador?.classList.contains("asistente-presentador");
     const {tarjeta: escribiendo, etiqueta, pensamientoNodo} = mostrarEscribiendo(enPagina);
     const actualizarFase = (fase, detalle, pensamiento = "") => {
-      mostrarFase(fase === "escribiendo" ? "pensando" : fase);
-      const textoFase = detalle || etiquetasFase[fase];
+      const faseProgreso = fase === "escribiendo" ? "generando" : fase;
+      mostrarFase(faseProgreso);
+      const textoFase = detalle || etiquetasFase[faseProgreso];
       if (textoFase && etiqueta.textContent !== textoFase) {
         etiqueta.textContent = textoFase;
       }
