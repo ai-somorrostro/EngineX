@@ -11,7 +11,9 @@ from rag.asistente.servidor_llama import (
     llamar_llm_con_metricas,
     llamar_ollama,
     parar_llama,
+    pausar_benchmark,
     precargar_modelo,
+    reanudar_benchmark,
 )
 from rag.infra.config import SIN_EVIDENCIA
 
@@ -253,6 +255,8 @@ __all__ = [
     "llamar_llm_con_metricas",
     "llamar_ollama",
     "parar_llama",
+    "pausar_benchmark",
     "precargar_modelo",
+    "reanudar_benchmark",
     "responder_con_fuentes",
 ]

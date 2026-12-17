@@ -119,5 +119,47 @@ class TestMiaExplainabilityAndRobustness(unittest.TestCase):
         self.assertEqual(eventos, [progreso, {"resultado": {"estado": "elegir_anio", "anios": [2026, 2023]}}])
 
 
+class TestBenchmarkPauseIntegration(unittest.TestCase):
+    def test_llama_activo_verifica_modelo_en_servidor(self):
+        import io
+        from rag.asistente import servidor_llama
+
+        class FakeResp(io.BytesIO):
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        payload_otro = json.dumps({"data": [{"id": "/modelos/chat/Muse-Glimmer-30B-UD-Q6_K_XL.gguf"}]}).encode()
+        payload_ok = json.dumps({"data": [{"id": "/modelos/chat/Qwen4-35B-A3B-UD-Q4_K_XL.gguf"}]}).encode()
+
+        with patch.object(servidor_llama, "llama_pid", return_value=None):
+            with patch.object(servidor_llama, "urlopen", return_value=FakeResp(payload_otro)):
+                self.assertFalse(servidor_llama.llama_activo(modelo="Qwen4-35B-A3B-UD-Q4_K_XL.gguf"))
+            with patch.object(servidor_llama, "urlopen", return_value=FakeResp(payload_ok)):
+                self.assertTrue(servidor_llama.llama_activo(modelo="Qwen4-35B-A3B-UD-Q4_K_XL.gguf"))
+
+    def test_benchmark_control_url_deriva_puerto_de_llama_url(self):
+        from rag.asistente import servidor_llama
+
+        with patch.object(servidor_llama, "LLAMA_URL", "http://host.docker.internal:11435"), \
+             patch.dict(os.environ, {"BENCHMARK_CONTROL_URL": "", "BENCHMARK_CONTROL_PORT": "11436"}, clear=False):
+            self.assertEqual(servidor_llama.benchmark_control_url(), "http://host.docker.internal:11436")
+
+    def test_benchmark_control_pausar_y_reanudar(self):
+        from modelos_chat.benchmark import benchmark
+
+        with patch.object(benchmark, "parar_llama"), \
+             patch.object(benchmark, "precargar_modelo"):
+            estado = benchmark._solicitar_pausa_web(ttl=30.0, cargar_chatbot=False, esperar=True)
+            self.assertTrue(estado["pausa_web"])
+            self.assertTrue(benchmark._pausa_web_activa())
+
+            estado_fin = benchmark._liberar_pausa_web()
+            self.assertFalse(estado_fin["pausa_web"])
+            self.assertFalse(benchmark._pausa_web_activa())
+
+
 if __name__ == "__main__":
     unittest.main()
