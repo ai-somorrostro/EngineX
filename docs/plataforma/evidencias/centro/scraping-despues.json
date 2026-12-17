@@ -1,0 +1,275 @@
+{
+  "utc": "2026-12-17T11:42:38.488885+00:00",
+  "total": 26,
+  "ids": [
+    "enginex-scraping-errores-2026.12.17 / 3I7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 247Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 347Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 3Y7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 3o7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 447Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 4I7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 4Y7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 4o7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 547Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 5I7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 5Y7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 5o7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.16 / 6I7Mg6IBwyExC-fViggh",
+    "enginex-scraping-logs-2026.12.17 / B27Og6IB0p7LZSybMXmP",
+    "enginex-scraping-logs-2026.12.17 / C27Og6IB0p7LZSybMXmP",
+    "enginex-scraping-logs-2026.12.17 / CG7Og6IB0p7LZSybMXmP",
+    "enginex-scraping-logs-2026.12.17 / CW7Og6IB0p7LZSybMXmP",
+    "enginex-scraping-logs-2026.12.17 / Cm7Og6IB0p7LZSybMXmP",
+    "enginex-scraping-logs-2026.12.17 / DG7Og6IB0p7LZSybMXmP",
+    "enginex-scraping-logs-2026.12.17 / DW7Og6IB0p7LZSybMXmP",
+    "enginex-scraping-logs-2026.12.17 / NG7Og6IB0p7LZSybZHnH",
+    "enginex-scraping-logs-2026.12.17 / NW7Og6IB0p7LZSybZHnH",
+    "enginex-scraping-logs-2026.12.17 / s27Og6IB0p7LZSybH3hM",
+    "enginex-scraping-logs-2026.12.17 / tG7Og6IB0p7LZSybH3hM",
+    "enginex-scraping-logs-2026.12.17 / tW7Og6IB0p7LZSybH3hM"
+  ],
+  "reales": [
+    {
+      "duration_ms": 2057,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda3-hatchback",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:41:01.162Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 782,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-70",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:58.098Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 781,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-mx-5-miata",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:56.314Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 1693,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-70-phev",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:54.531Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 721,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-mx-5-miata-rf",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:51.837Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 861,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-5",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:50.114Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 777,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-50",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:48.252Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 827,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-50-hybrid",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:46.473Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 1807,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-90",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:44.644Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 1806,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-90-phev",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:41.836Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 928,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-30",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:39.028Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 984,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda3-sedan",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-17T11:40:37.099Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 829,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda3-hatchback",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:53.248Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 900,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-70",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:51.918Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 853,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-mx-5-miata",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:50.517Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 1416,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-70-phev",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:49.163Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 2138,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-mx-5-miata-rf",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:47.247Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 1878,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-5",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:44.608Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 780,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-50",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:42.229Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 1698,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-50-hybrid",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:40.948Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 730,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-90",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:38.749Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 1994,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-90-phev",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:37.519Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 891,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda-cx-30",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:35.024Z",
+      "http_status": 200
+    },
+    {
+      "duration_ms": 893,
+      "anio": 2025,
+      "scraper": "mazda",
+      "modelo": "mazda3-sedan",
+      "fichero": "/var/lib/enginex-sync/entrada/scraper/scrapermazda.log",
+      "nivel": "INFO",
+      "@timestamp": "2026-12-16T16:12:33.632Z",
+      "http_status": 200
+    }
+  ],
+  "mismos_ids": true
+}

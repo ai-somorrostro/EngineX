@@ -1,0 +1,29 @@
+{
+  "fecha": "2026-12-17",
+  "equipo": "g6-es-node-1",
+  "analizador": {
+    "ruta": "POST enginex-manuales-v2/_analyze",
+    "analyzer": "enginex_ingles_busqueda",
+    "textos_y_tokens": {
+      "tire": [
+        "tyre",
+        "tire"
+      ],
+      "tyre": [
+        "tire",
+        "tyre"
+      ]
+    }
+  },
+  "rotacion": {
+    "ruta": "POST enginex-historial/_rollover?dry_run=true",
+    "old_index": "enginex-historial-000001",
+    "new_index": "enginex-historial-000002",
+    "rolled_over": false,
+    "dry_run": true,
+    "conditions": {
+      "[max_primary_shard_size: 1gb]": false,
+      "[max_age: 7d]": false
+    }
+  }
+}
