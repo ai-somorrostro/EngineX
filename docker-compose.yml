@@ -34,6 +34,7 @@ services:
       - prefect_data:/root/.prefect
 
   first-node:
+    profiles: ["legado-local"]
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
     environment:
       node.name: first-node
@@ -55,6 +56,7 @@ services:
       - elasticsearch9_first_data:/usr/share/elasticsearch/data
 
   second-node:
+    profiles: ["legado-local"]
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
     environment:
       node.name: second-node
@@ -76,6 +78,7 @@ services:
       - elasticsearch9_second_data:/usr/share/elasticsearch/data
 
   third-node:
+    profiles: ["legado-local"]
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
     environment:
       node.name: third-node
@@ -97,6 +100,7 @@ services:
       - elasticsearch9_third_data:/usr/share/elasticsearch/data
 
   kibana:
+    profiles: ["legado-local"]
     image: docker.elastic.co/kibana/kibana:9.5.5
     environment:
       XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY:-}
@@ -110,6 +114,7 @@ services:
       - third-node
 
   logstash:
+    profiles: ["legado-local"]
     image: docker.elastic.co/logstash/logstash:9.5.5
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -131,6 +136,7 @@ services:
       - third-node
 
   metricbeat:
+    profiles: ["legado-local"]
     image: docker.elastic.co/beats/metricbeat:9.5.5
     user: root
     command: ["--strict.perms=false", "-e", "--system.hostfs=/hostfs"]
@@ -169,12 +175,12 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      ELASTIC_URL: ${ELASTIC_URL:-http://first-node:9200}
-      ELASTIC_URLS: ${ELASTIC_URLS:-${ELASTIC_URL:-http://first-node:9200,http://second-node:9200,http://third-node:9200}}
+      ELASTIC_URL: ${ELASTIC_URL:-https://192.168.136.201:9200}
+      ELASTIC_URLS: ${ELASTIC_URLS:-https://192.168.136.201:9200,https://192.168.136.217:9200,https://192.168.136.203:9200}
       ELASTIC_INDEX: ${ELASTIC_INDEX:-enginex-manuales}
       ELASTIC_API_KEY: ${ELASTIC_API_KEY:-}
       ENGINEX_HISTORY_ADMIN_TOKEN: ${ENGINEX_HISTORY_ADMIN_TOKEN:-}
-      ELASTIC_CA_CERT: ${ELASTIC_API_CA_CERT:-}
+      ELASTIC_CA_CERT: ${ELASTIC_API_CA_CERT:-/run/enginex-elastic/ca.crt}
       LLAMA_SERVER_URL: ${LLAMA_SERVER_URL:-http://host.docker.internal:11435}
       HF_HUB_CACHE: /app/modelos/embeding
       ASR_MODEL_DIR: /app/modelos/audio-texto/Qwen3-ASR-1.7B
@@ -184,14 +190,7 @@ services:
     volumes:
       - ./data:/app/data:ro
       - ./modelos:/app/modelos:ro
-      - ${ELASTIC_API_CERT_DIR:-./config/elk/elasticsearch}:/run/enginex-elastic:ro
-    depends_on:
-      first-node:
-        condition: service_healthy
-      second-node:
-        condition: service_healthy
-      third-node:
-        condition: service_healthy
+      - ${ELASTIC_API_CERT_DIR:-./certs/centro}:/run/enginex-elastic:ro
 
   web:
     build:

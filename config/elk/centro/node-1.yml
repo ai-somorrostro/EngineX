@@ -1,0 +1,22 @@
+cluster.name: enginex-bda-g6
+node.name: g6-es-node-1
+node.roles: [master, data, ingest, remote_cluster_client]
+path.data: /var/lib/elasticsearch
+path.logs: /var/log/elasticsearch
+network.host: 192.168.136.201
+http.port: 9200
+transport.port: 9300
+discovery.seed_hosts: ["192.168.136.201","192.168.136.217","192.168.136.203"]
+xpack.security.enabled: true
+xpack.security.authc.api_key.enabled: true
+xpack.security.enrollment.enabled: false
+xpack.security.http.ssl.enabled: true
+xpack.security.http.ssl.key: bda/node.key
+xpack.security.http.ssl.certificate: bda/node.crt
+xpack.security.http.ssl.certificate_authorities: [bda/ca.crt]
+xpack.security.transport.ssl.enabled: true
+xpack.security.transport.ssl.verification_mode: full
+xpack.security.transport.ssl.client_authentication: required
+xpack.security.transport.ssl.key: bda/node.key
+xpack.security.transport.ssl.certificate: bda/node.crt
+xpack.security.transport.ssl.certificate_authorities: [bda/ca.crt]

@@ -1,0 +1,8 @@
+[Unit]
+Description=Replicar logs al servidor Logstash
+[Timer]
+OnStartupSec=10s
+OnUnitInactiveSec=12s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

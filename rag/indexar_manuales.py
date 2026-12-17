@@ -306,7 +306,20 @@ def indexar_manuales(
     return {"archivos": len(archivos), "indexados": indexados, "omitidos": omitidos}
 
 
+def _entorno_centro() -> None:
+    """Carga solo los ajustes del indexador si se ejecuta desde la CLI del host."""
+    fichero = Path(__file__).resolve().parents[1] / ".env"
+    if not fichero.is_file():
+        return
+    permitidas = {"ELASTIC_URL", "ELASTIC_URLS", "ELASTIC_INDEX", "INDEXADOR_API_KEY", "ELASTIC_CA_CERT"}
+    for linea in fichero.read_text(encoding="utf-8").splitlines():
+        clave, _, valor = linea.partition("=")
+        if clave in permitidas and valor.strip():
+            os.environ.setdefault(clave, valor.strip().strip(chr(34) + chr(39)))
+
+
 def main() -> None:
+    _entorno_centro()
     parser = argparse.ArgumentParser(description="Indexa los manuales Markdown e imágenes en Elasticsearch.")
     parser.add_argument("--markdown-dir", type=Path, default=DEFAULT_MARKDOWN_DIR)
     parser.add_argument("--images-dir", type=Path, default=DEFAULT_IMAGES_DIR)
