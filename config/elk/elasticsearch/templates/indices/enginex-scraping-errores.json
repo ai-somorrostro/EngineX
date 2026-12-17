@@ -3,6 +3,9 @@
   "priority": 300,
   "composed_of": ["enginex-settings-comunes"],
   "template": {
+    "settings": {
+      "index.lifecycle.name": "enginex-scraping-errores-policy"
+    },
     "mappings": {
       "dynamic": false,
       "properties": {

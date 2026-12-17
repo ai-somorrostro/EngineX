@@ -6,7 +6,11 @@
       "privileges": ["read", "view_index_metadata"]
     },
     {
-      "names": ["enginex-historial*"],
+      "names": ["enginex-historial", "enginex-historial-0*"],
+      "privileges": ["read", "create_doc", "view_index_metadata"]
+    },
+    {
+      "names": ["enginex-historial-chats"],
       "privileges": ["read", "write", "create_index", "view_index_metadata"]
     }
   ]

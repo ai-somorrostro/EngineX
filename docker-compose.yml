@@ -98,6 +98,8 @@ services:
 
   kibana:
     image: docker.elastic.co/kibana/kibana:9.5.5
+    environment:
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY:-}
     ports:
       - "127.0.0.1:5601:5601"
     volumes:
@@ -119,6 +121,7 @@ services:
       - ./config/elk/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
       - ./config/elk/logstash/pipelines-local.yml:/usr/share/logstash/config/pipelines.yml:ro
       - ./config/elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./config/elk/logstash/pipelines/enginex-scraping-logs:/usr/share/logstash/scraping-shared:ro
       - ./data/logs/scraper:/var/log/enginex/scraper:ro
       - logstash_data:/usr/share/logstash/data
     depends_on:
@@ -166,8 +169,12 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      ELASTIC_URL: http://first-node:9200
+      ELASTIC_URL: ${ELASTIC_URL:-http://first-node:9200}
+      ELASTIC_URLS: ${ELASTIC_URLS:-${ELASTIC_URL:-http://first-node:9200,http://second-node:9200,http://third-node:9200}}
+      ELASTIC_INDEX: ${ELASTIC_INDEX:-enginex-manuales}
       ELASTIC_API_KEY: ${ELASTIC_API_KEY:-}
+      ENGINEX_HISTORY_ADMIN_TOKEN: ${ENGINEX_HISTORY_ADMIN_TOKEN:-}
+      ELASTIC_CA_CERT: ${ELASTIC_API_CA_CERT:-}
       LLAMA_SERVER_URL: ${LLAMA_SERVER_URL:-http://host.docker.internal:11435}
       HF_HUB_CACHE: /app/modelos/embeding
       ASR_MODEL_DIR: /app/modelos/audio-texto/Qwen3-ASR-1.7B
@@ -177,6 +184,7 @@ services:
     volumes:
       - ./data:/app/data:ro
       - ./modelos:/app/modelos:ro
+      - ${ELASTIC_API_CERT_DIR:-./config/elk/elasticsearch}:/run/enginex-elastic:ro
     depends_on:
       first-node:
         condition: service_healthy
@@ -190,7 +198,7 @@ services:
       context: .
       dockerfile: Web/Dockerfile
     ports:
-      - "127.0.0.1:8085:8085"
+      - "127.0.0.1:8086:8085"
     environment:
       ENGINEX_CHAT_API_URL: http://api:8000
       ENGINEX_DATA_DIR: /app/data
@@ -213,7 +221,7 @@ services:
     network_mode: host
     command:
       - "http"
-      - "8085"
+      - "8086"
       - "--url=${NGROK_URL:-impairable-margaret-unsurrounded.ngrok-free.dev}"
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}

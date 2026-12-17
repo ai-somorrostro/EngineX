@@ -3,5 +3,5 @@
   pipeline.workers: 2
 
 - pipeline.id: enginex-scraping-logs
-  path.config: "/usr/share/logstash/pipeline/scraping-logs/*.conf"
+  path.config: "/usr/share/logstash/{scraping-shared/0[12]0-*.conf,pipeline/scraping-logs/030-*.conf}"
   pipeline.workers: 1

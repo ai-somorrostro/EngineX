@@ -1,0 +1,21 @@
+# Metricbeat de una VM Elasticsearch. Preparar la plantilla e ILM una sola vez.
+name: ${VM_NAME}
+
+metricbeat.modules:
+  - module: system
+    period: 10s
+    cpu.metrics: [percentages, normalized_percentages]
+    metricsets: [cpu, memory, network, filesystem]
+    filesystem.ignore_types: [nsfs, tmpfs, devtmpfs, proc, sysfs, cgroup, cgroup2, overlay]
+
+processors:
+  - add_host_metadata: ~
+
+setup.template.enabled: false
+setup.ilm.check_exists: false
+
+output.elasticsearch:
+  hosts: ${ES_HOSTS}
+  api_key: "${METRICBEAT_API_KEY}"
+  ssl.certificate_authorities: ["/etc/metricbeat/certs/ca.crt"]
+  ssl.verification_mode: full

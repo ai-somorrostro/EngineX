@@ -191,7 +191,7 @@ services:
     ports:
       - "127.0.0.1:5601:5601"
     environment:
-      ELASTICSEARCH_HOSTS: https://first-node:9200,https://second-node:9200,https://third-node:9200
+      ELASTICSEARCH_HOSTS: '["https://first-node:9200","https://second-node:9200","https://third-node:9200"]'
       ELASTICSEARCH_USERNAME: kibana_system
       ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD}
       ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES: /usr/share/kibana/config/certs/ca/ca.crt
@@ -237,7 +237,7 @@ services:
     ports:
       - "127.0.0.1:5601:5601"
     environment:
-      ELASTICSEARCH_HOSTS: ${ES_HOSTS}
+      ELASTICSEARCH_HOSTS: ${ES_HOSTS:-}
       ELASTICSEARCH_USERNAME: kibana_system
       ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD}
       ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES: /usr/share/kibana/config/certs/ca/ca.crt
@@ -246,7 +246,7 @@ services:
       XPACK_SECURITY_ENCRYPTIONKEY: ${XPACK_SECURITY_ENCRYPTIONKEY}
     volumes:
       - ./config/elk/kibana/kibana-distribuido.yml:/usr/share/kibana/config/kibana.yml:ro
-      - ./certs-distribuido:/usr/share/kibana/config/certs:ro
+      - ./certs-distribuido/ca/ca.crt:/usr/share/kibana/config/certs/ca/ca.crt:ro
 
   # Perfil distribuido: Logstash en Docker, escribiendo en las tres VMs.
   # Comparte el Kafka local para el pipeline de documentos. No arrancar a la
@@ -255,9 +255,9 @@ services:
     profiles: ["distribuido"]
     image: docker.elastic.co/logstash/logstash:9.5.5
     environment:
-      NODE1_IP: ${NODE1_IP}
-      NODE2_IP: ${NODE2_IP}
-      NODE3_IP: ${NODE3_IP}
+      NODE1_IP: ${NODE1_IP:-}
+      NODE2_IP: ${NODE2_IP:-}
+      NODE3_IP: ${NODE3_IP:-}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
       KAFKA_TOPIC_DOCUMENTOS: ${KAFKA_TOPIC_DOCUMENTOS:-enginex.documents}
       LOGSTASH_API_KEY: ${LOGSTASH_API_KEY}
@@ -271,7 +271,7 @@ services:
       - ./config/elk/logstash/pipelines:/usr/share/logstash/pipeline:ro
       - ./data/logs/scraper:/var/log/enginex/scraper:ro
       - ./data/csv:/usr/share/logstash/catalogo:ro
-      - ./certs-distribuido:/usr/share/logstash/config/certs:ro
+      - ./certs-distribuido/ca/ca.crt:/usr/share/logstash/config/certs/ca/ca.crt:ro
       - logstash_data:/usr/share/logstash/data
     depends_on:
       - kafka
