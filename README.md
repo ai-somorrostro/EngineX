@@ -57,7 +57,7 @@ flowchart TD
 
 ### Requisitos previos
 
-- **Docker y Docker Compose v2** (con `vm.max_map_count >= 262144` en Linux para Elasticsearch: `sudo sysctl -w vm.max_map_count=262144`).
+- Docker Compose v2 en g6-gpu y acceso de red a las cuatro instancias del centro.
 - **Entorno Python `.venv`** en la raíz (Python 3.10+, probado con 3.12) si vas a ejecutar scripts de ingesta, indexación o servicios en el anfitrión.
 - **Modelos preparados en `modelos/`** (no incluidos en Git por tamaño):
   - Chat GGUF en `modelos/chat/`: `Qwen4-35B-A3B-UD-Q4_K_XL.gguf` y su proyector multimodal `Qwen4-35B-A3B-UD-Q4_K_XL-mmproj.gguf` (usado por `llama-server` en `modelos/programas/llama.cpp/llama-b13141`).
@@ -66,54 +66,29 @@ flowchart TD
   - Videollamada (opcional): `Qwen3-ASR-1.7B` en `modelos/audio-texto/Qwen3-ASR-1.7B/` y `s2-pro` en `modelos/tts/s2-pro/` con `fish-speech`.
 - **PostgreSQL cliente/servidor en el anfitrión** (`pg_config` o `ENGINEX_POSTGRES_BIN`) solo si arrancas la web fuera de Docker con `Web/postgres_local.sh`.
 
-### 1. Arrancar la infraestructura con Docker Compose
+### 1. Arrancar la aplicación en g6-gpu
 
-Desde la raíz del proyecto, existen dos formas de levantar los servicios definidos en [`docker-compose.yml`](docker-compose.yml):
-
-**Opción A · Stack completo en contenedores (recomendada para demo):**
-Levanta los 3 nodos de Elasticsearch 9.5.5, Kibana, Logstash, Metricbeat, PostgreSQL (`postgres` en `:5432` y `postgres-web` en `:55432`), Kafka, Prefect, la API ([`rag/Dockerfile`](rag/Dockerfile)) y la Web ([`Web/Dockerfile`](Web/Dockerfile)) sin incluir `ngrok`:
+Elasticsearch, Kibana, Logstash y Metricbeat funcionan como servicios del sistema en las [cuatro máquinas del centro](docs/plataforma/centro.md). Las direcciones HTTPS, las claves locales y la CA pública se configuran con `.env`. El perfil de recuperación `legado-local` queda desactivado por defecto.
 
 ```sh
-docker compose up -d postgres postgres-web kafka prefect first-node second-node third-node kibana logstash metricbeat api web
+docker compose up -d postgres postgres-web kafka prefect api web
 docker compose ps
-curl -fsS "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=60s"
+curl -fsS 'http://127.0.0.1:8000/chat/anios?marca=mazda&modelo=cx-5'
 ```
 
 > Si ejecutas `api` dentro de Docker y el servidor `llama-server` o TTS corren en el anfitrión (con GPU), `docker-compose.yml` conecta `api` con el host mediante `host.docker.internal` (`LLAMA_SERVER_URL=http://host.docker.internal:11435`, `TTS_API_URL=http://host.docker.internal:8010/v1/tts`). Puedes levantar `llama-server` en el anfitrión con GPU o ejecutar la API directamente en el anfitrión (Opción B) para que autogestione `llama-server` bajo demanda.
 > Si además quieres importar el catálogo en `postgres-web` dentro de Docker, ejecuta:
 > `docker compose exec web python importar_datos.py`
 
-**Opción B · Servicios de datos en Docker + API y Web en el anfitrión (desarrollo con GPU local):**
-
-1. Arranca la capa de datos y observabilidad:
-   ```sh
-   docker compose up -d postgres kafka prefect first-node second-node third-node kibana logstash metricbeat
-   ```
-2. En la raíz, activa `.venv` y arranca FastAPI (autogestiona `llama-server` en `127.0.0.1:11435` y descarga la GPU tras 120 s de inactividad):
-   ```sh
-   source .venv/bin/activate
-   export HF_HUB_CACHE="$PWD/modelos/embeding"
-   python -m uvicorn rag.api:app --host 127.0.0.1 --port 8000
-   ```
-3. En otra terminal, arranca el PostgreSQL local de la web (`127.0.0.1:55432`), importa el catálogo y lanza Flask:
-   ```sh
-   cd Web
-   source ../.venv/bin/activate
-   python -m pip install -r requirements.txt
-   bash postgres_local.sh
-   python importar_datos.py
-   python -m flask --app app run --host 127.0.0.1 --port 8085
-   ```
-
 > **Nota sobre `ngrok` y volúmenes:** `docker compose up -d` sin listar servicios levanta también `ngrok` (requiere `NGROK_AUTHTOKEN` en `.env` y expone el puerto `8085`). Los nodos Elasticsearch 9.5.5 usan volúmenes `elasticsearch9_*` nuevos; no reutilices volúmenes de la versión 8.17. Para parar sin perder datos usa `docker compose stop` o `docker compose down` (**no uses `docker compose down -v`** salvo que quieras borrar volúmenes). Para detener el PostgreSQL local de `Web/`, ejecuta `bash Web/postgres_local.sh stop`. El antiguo `stack/` nativo está retirado y comparte el puerto `5601`.
 
-| Servicio | Dirección local |
+| Servicio | Dirección |
 | --- | --- |
-| Web Flask (Catálogo, Asistente y Videollamada) | `http://127.0.0.1:8085` (`/asistente`, `/videollamada`) |
+| Web en g6-gpu | `http://127.0.0.1:8086` |
 | API FastAPI (Documentación Swagger) | `http://127.0.0.1:8000/docs` |
-| Elasticsearch (`first-node` / `second-node` / `third-node`) | `http://127.0.0.1:9200` / `9201` / `9202` |
-| Kibana | `http://127.0.0.1:5601` |
-| Logstash (HTTP input / API monitorización) | `http://127.0.0.1:8080` / `http://127.0.0.1:9600` |
+| Elasticsearch por HTTPS | 192.168.136.201, 192.168.136.217 y 192.168.136.203 en 9200 |
+| Kibana | https://192.168.136.204:5601 |
+| Logstash en g6-logstash-kibana | Solo en la interfaz local de esa máquina, 8080 para HTTP y 9600 para monitorización |
 | Prefect | `http://127.0.0.1:4200` |
 | Kafka (cliente del host) | `localhost:9092` |
 | PostgreSQL ingesta (Docker) / PostgreSQL Web | `127.0.0.1:5432` / `127.0.0.1:55432` |
@@ -134,22 +109,20 @@ python -m rag.indexar_manuales
 ```
 
 - `--no-kafka` genera Markdown e imágenes sin publicar en Kafka; omítelo si quieres publicar los fragmentos en `rag-chunks`.
-- Usa `--force` en `rag.indexar_manuales` si recreas el índice desde cero (por ejemplo, al cambiar de modelo de embeddings y dimensión de vectores: 768 dims con `embeddinggemma-300m` frente a 384 de MiniLM).
-- Comprueba los fragmentos indexados: `curl -fsS http://127.0.0.1:9201/enginex-manuales/_count`.
+- Para verificar índice, permisos y recuentos ejecuta `.venv/bin/python scripts/plataforma/verificar_centro.py`.
 
 ### 3. Comprobación rápida del sistema y resolución de problemas
 
-Abre [http://127.0.0.1:8085/asistente](http://127.0.0.1:8085/asistente):
+Abre [http://127.0.0.1:8086/asistente](http://127.0.0.1:8086/asistente):
 1. Escribe `«Lístame los modelos de Audi»` → debe listar los modelos disponibles sin pedir vehículo.
 2. En un chat nuevo escribe `«¿Qué supervisa el TPMS?»` y responde `«Mazda CX-30 de 2026»` cuando pida el coche → debe citar la página **219** del PDF.
 3. Pregunta cómo cambiar los frenos en ese mismo coche → debe avisar de que las páginas recuperadas no explican el procedimiento (`sin_evidencia`).
 
-La videollamada está en [http://127.0.0.1:8085/videollamada](http://127.0.0.1:8085/videollamada) (requiere localhost o HTTPS para permisos de cámara/micrófono).
+La videollamada está en [http://127.0.0.1:8086/videollamada](http://127.0.0.1:8086/videollamada) (requiere localhost o HTTPS para permisos de cámara/micrófono).
 
 <details>
 <summary>Resolución de problemas habituales</summary>
 
-- **Elasticsearch no arranca (`max virtual memory areas vm.max_map_count [65530] is too low`):** ejecuta `sudo sysctl -w vm.max_map_count=262144` en el anfitrión.
 - **Error de dimensiones en `rag.indexar_manuales`:** si el índice previo se creó con otro modelo de embeddings (p. ej. 384 dims) y ahora usas `embeddinggemma-300m` (768 dims), ejecuta `python -m rag.indexar_manuales --force`.
 - **Error `503 No se pudo consultar el modelo local` o `llama-server` no encontrado:** comprueba que existen `modelos/chat/Qwen4-35B-A3B-UD-Q4_K_XL.gguf` y `modelos/programas/llama.cpp/llama-b13141/llama-server`. Si corres `api` dentro de Docker, lanza `llama-server` en el anfitrión o usa la Opción B.
 - **Conflicto de puertos entre Compose local y plataforma TLS:** detén primero el proyecto local (`docker compose down`) antes de exportar `COMPOSE_FILE=docker-compose.plataforma.yml`.
@@ -226,63 +199,7 @@ Con `.venv` activado (incluye `polars`, `prefect`, `confluent-kafka`, `psycopg`,
 
 ### 2. Búsqueda, plataforma Elastic y estado del sistema (Erlaitz · BDA)
 
-Documenta la carga con **Logstash**, el clúster **Elasticsearch** de 3 nodos, plantillas, **ILM**, **API keys**, **consultas**, **Metricbeat**, **Kibana**, **alertas** y la **prueba de alta disponibilidad**. Guía completa en [docs/plataforma/](docs/plataforma/README.md).
-
-#### Carga de datos con Logstash (`config/elk/logstash/`)
-
-- **Cómo funciona:** En el stack local ([`pipelines-local.yml`](config/elk/logstash/pipelines-local.yml)) y en el de plataforma ([`pipelines.yml`](config/elk/logstash/pipelines.yml)), Logstash separa cada entrada en su propio pipeline para no cruzar configuraciones:
-  - `enginex-documentos`: escucha el topic Kafka `enginex.documents` y peticiones HTTP en `:8080`, y escribe en `enginex-documents`.
-  - `enginex-scraping-logs`: lee `data/logs/scraper/*.log` con `start_position => "beginning"` y usa `sincedb_path => "/usr/share/logstash/data/sincedb_scraping_logs"` para no reprocesar líneas ya leídas entre reinicios. Las líneas válidas se envían al índice diario `enginex-scraping-logs-%{+YYYY.MM.dd}` y las malformadas (`_grokparsefailure_scraper`) a `enginex-scraping-errores-*`.
-  - `enginex-carga-inicial` (en plataforma): lee `data/csv/mazda-catalogo.csv` con `mode => "read"` y `fingerprint` para actualizar `enginex-catalogo` sin duplicar filas.
-- **Ejemplo real de `grok` ([`020-filter-grok.conf`](config/elk/logstash/pipeline/scraping-logs/020-filter-grok.conf)):**
-  - *Línea de entrada en `scrapermazda.log`:*
-    `2026-12-11T10:02:33,123Z INFO [mazda] 2025 mazda-cx-5: pdf=ok img=ok status=200 duration_ms=1532`
-  - *Campos extraídos:* `log_level="INFO"`, `source_make="mazda"`, `model_year="2025"`, `model_name="mazda-cx-5"`, `pdf_status="ok"`, `img_status="ok"`, `http_status=200` (int), `duration_ms=1532` (int) y `@timestamp` normalizado.
-- Documentación y pruebas: [logstash.md](docs/plataforma/logstash.md) · [log de prueba](config/elk/logstash/pruebas/scraper.log)
-
-#### Clúster Elasticsearch, índices, ILM y permisos
-
-- **Tres nodos y reparto de datos:** `first-node` (`:9200`), `second-node` (`:9201`) y `third-node` (`:9202`), todos con roles `master,data,ingest` y quórum mínimo de 2 nodos. Las plantillas aplican `enginex-settings-comunes` (1 shard primario y 1 réplica) y `enginex-analizadores-ingles` para el texto de los manuales (`enginex-manuales`, con vector `dense_vector` de 768 dims).
-- **Políticas de ciclo de vida (ILM):**
-  - `enginex-historial-policy` ([`enginex-historial-policy.json`](config/elk/elasticsearch/ilm/enginex-historial-policy.json)): gestiona el alias `enginex-historial` (`enginex-historial-000001` inicial) con `rollover` a los 7 días o 1 GB en fase `hot`, paso a `warm` a los 7 días y borrado (`delete`) a los 90 días.
-  - `enginex-scraping-logs-policy` ([`enginex-scraping-logs-policy.json`](config/elk/elasticsearch/ilm/enginex-scraping-logs-policy.json)): retención de 30 días para índices diarios `enginex-scraping-logs-YYYY.MM.dd` (`warm` + `shrink` a 1 shard a los 7 días, `delete` a los 30 días).
-- **Seguridad y permisos (API keys):** En la plataforma TLS ([`docker-compose.plataforma.yml`](docker-compose.plataforma.yml)), [`crear_api_keys.sh`](scripts/plataforma/crear_api_keys.sh) crea 5 roles de mínimo privilegio (`enginex-logstash`, `enginex-asistente`, `enginex-indexador`, `enginex-desarrolladores`, `enginex-metricbeat`) y guarda las claves en `.env.api-keys` (ignorado por Git). En el stack local de desarrollo la seguridad permanece desactivada (`xpack.security.enabled: "false"`).
-- Documentación y ficheros: [mappings.md](docs/plataforma/mappings.md) · [ilm.md](docs/plataforma/ilm.md) · [seguridad.md](docs/plataforma/seguridad.md) · [api-keys.md](docs/plataforma/api-keys.md) · [api-keys.json (sin secretos)](docs/plataforma/api-keys.json) · [plantillas](config/elk/elasticsearch/templates/indices/enginex-manuales.json)
-
-#### Consultas a Elasticsearch (`docs/plataforma/consultas/`)
-
-Las 8 consultas están definidas en JSON y se ejecutan con [`python scripts/plataforma/consultas.py`](scripts/plataforma/consultas.py) (o desde Kibana Dev Tools):
-
-| Consulta | Qué responde | Técnicas aplicadas y resultado real verificado |
-| --- | --- | --- |
-| [`01-vehiculos-combustible-potencia.json`](docs/plataforma/consultas/01-vehiculos-combustible-potencia.json) | Coches de gasolina entre 150 y 250 CV excluyendo eléctricos | `bool` (`filter` + `must_not`) sobre `enginex-catalogo` → 41 vehículos de 311. |
-| [`02-manuales-fuzzy.json`](docs/plataforma/consultas/02-manuales-fuzzy.json) | Búsqueda tolerante a erratas (`tyre presure`) | `match` con `fuzziness: auto` y `highlight` sobre `enginex-manuales` → +10.000 fragmentos. |
-| [`03-manuales-frase-slop.json`](docs/plataforma/consultas/03-manuales-frase-slop.json) | Frase aproximada `tire pressure monitoring` | `match_phrase` con `slop: 3` → 3.495 fragmentos. |
-| [`04-manuales-prioridad-marca.json`](docs/plataforma/consultas/04-manuales-prioridad-marca.json) | Priorizar Mazda CX-5 al buscar `engine oil` | `bool` (`must` + `should` con `boost`, `minimum_should_match: 1`). |
-| [`05-scraping-por-dia.json`](docs/plataforma/consultas/05-scraping-por-dia.json) | Ejecuciones del scraper, filas y errores por día | `date_histogram` sobre `@timestamp` + subagregaciones `terms`, `avg`, `sum`. |
-| [`06-chatbot-uso.json`](docs/plataforma/consultas/06-chatbot-uso.json) | Consultas recibidas por día, marca y percentiles de latencia | `date_histogram` sobre `fecha` + `terms` + `percentiles` (50 y 95) de `tiempo_respuesta_ms`. |
-| [`07-catalogo-carroceria-potencia.json`](docs/plataforma/consultas/07-catalogo-carroceria-potencia.json) | Distribución de potencia por carrocería | `terms` sobre `bodyType` + `stats` de `enginePowerBhp` (38 SUV, 10 Sedán). |
-| [`08-manuales-paginacion.json`](docs/plataforma/consultas/08-manuales-paginacion.json) | Recorrido paginado sin duplicados | `_source` filtrado, `sort` determinista y `search_after`. |
-
-Detalle completo y salidas reales: [docs/plataforma/consultas/README.md](docs/plataforma/consultas/README.md)
-
-#### Kibana, Metricbeat, alertas y alta disponibilidad
-
-- **Métricas (Metricbeat):** [`metricbeat-local.yml`](config/elk/metricbeat/metricbeat-local.yml) y [`config/elk/metricbeat/`](config/elk/metricbeat/metricbeat.yml) recogen CPU, memoria, disco y red (`system`), además del estado de nodos de Elasticsearch, Kibana y Logstash hacia `metricbeat-*`.
-- **Dashboards en Kibana (`http://127.0.0.1:5601` → Analytics → Dashboards):** se crean con `crear_data_views.sh` + `crear_dashboards.py` o importando [`enginex-dashboards.ndjson`](config/elk/kibana/saved_objects/enginex-dashboards.ndjson):
-  - `[ENGINEX] Datos`: vehículos por marca, combustible, potencia media por carrocería, ejecuciones y errores de scraping.
-  - `[ENGINEX] Operación`: CPU, memoria, disco, tráfico de red por host y nodos de Elasticsearch.
-  - `[ENGINEX] Chatbot`: consultas por día, estado, marcas/modelos más consultados, preguntas frecuentes, latencia media y percentil 95.
-- **Alertas ([`crear_alertas.sh`](scripts/plataforma/crear_alertas.sh)):** define el conector de índice `enginex-alertas` y 3 reglas evaluadas cada minuto: `EngineX - CPU alta` (`> 80%` 5 min), `EngineX - Disco lleno` (`> 85%` 5 min) y `EngineX - Sin logs de scraping` (`< 1` en 24 h). En el entorno local sin TLS quedan documentadas como bloqueadas hasta activar `XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY` ([ver evidencia](docs/plataforma/evidencias/48/alertas-bloqueo.txt)).
-- **Prueba de caída y redundancia (HA):** se ejecutó la caída individual de `first-node`, `second-node` y `third-node` ([`scripts/plataforma/ha/estado.sh`](scripts/plataforma/ha/estado.sh)). En los tres casos el clúster pasó a `yellow` con los 261.630 fragmentos de manuales y Kibana 100% operativos, recuperando `green` en ~30 s al reiniciar el nodo ([informe completo](docs/plataforma/ha-report.md)).
-
-| Evidencias y guías (Erlaitz) | Enlace |
-| --- | --- |
-| Despliegue TLS y problemas | [despliegue.md](docs/plataforma/despliegue.md) · [problemas.md](docs/plataforma/problemas.md) |
-| Kibana, Metricbeat y alertas | [kibana.md](docs/plataforma/kibana.md) · [metricbeat.md](docs/plataforma/metricbeat.md) · [alertas.md](docs/plataforma/alertas.md) |
-| Clúster distribuido de 3 VMs | [cluster.md](docs/plataforma/cluster.md) · [cluster-instalacion.md](docs/plataforma/cluster-instalacion.md) |
-| Informe HA y evidencias ejecutadas | [ha.md](docs/plataforma/ha.md) · [ha-report.md](docs/plataforma/ha-report.md) · [evidencias HA (49)](docs/plataforma/evidencias/49/estado-inicial.txt) · [evidencias Kibana (48)](docs/plataforma/evidencias/48/README.md) · [evidencias Metricbeat (47)](docs/plataforma/evidencias/47/test-system.txt) · [evidencias ILM (44)](docs/plataforma/evidencias/44/prueba-ilm.txt) |
-
+La [guía del centro](docs/plataforma/centro.md) documenta la instalación 9.5.5, la ingesta y las pruebas. Las [evidencias](docs/plataforma/evidencias/centro/) corresponden al clúster distribuido con TLS. Los [ocho ejemplos de búsqueda](docs/plataforma/consultas/) usan la clave de desarrollo. Para ejecutarlos desde g6-gpu utiliza `.venv/bin/python scripts/plataforma/consultas.py --limite 1`.
 ---
 
 ### 3. Chatbot, RAG agéntico, API y evaluación (Mikel · PIA y MIA)

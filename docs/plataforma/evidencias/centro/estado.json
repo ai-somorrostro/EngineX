@@ -1,0 +1,230 @@
+{
+  "utc": "2026-12-17T19:30:24.652414+00:00",
+  "cluster": {
+    "cluster_name": "enginex-bda-g6",
+    "status": "green",
+    "timed_out": false,
+    "number_of_nodes": 3,
+    "number_of_data_nodes": 3,
+    "active_primary_shards": 63,
+    "active_shards": 126,
+    "relocating_shards": 2,
+    "initializing_shards": 0,
+    "unassigned_shards": 0,
+    "unassigned_primary_shards": 0,
+    "delayed_unassigned_shards": 0,
+    "number_of_pending_tasks": 1,
+    "number_of_in_flight_fetch": 0,
+    "task_max_waiting_in_queue_millis": 2601,
+    "active_shards_percent_as_number": 100.0
+  },
+  "sin_credenciales": 401,
+  "servicios": {
+    "ELASTIC_API_KEY": "enginex-asistente",
+    "INDEXADOR_API_KEY": "enginex-indexador",
+    "DEV_API_KEY": "enginex-desarrolladores"
+  },
+  "documentos": {
+    "enginex-manuales-v2": 261630,
+    "enginex-historial": 62,
+    "enginex-historial-chats": 14,
+    "enginex-catalogo": 311,
+    "enginex-documents": 1,
+    "enginex-scraping-logs-*": 25,
+    "enginex-scraping-errores-*": 2
+  },
+  "manuales_text": {
+    "type": "text",
+    "analyzer": "enginex_ingles",
+    "search_analyzer": "enginex_ingles_busqueda"
+  },
+  "consulta4": [
+    {
+      "key": "mazda",
+      "doc_count": 42199
+    },
+    {
+      "key": "audi",
+      "doc_count": 1268
+    }
+  ],
+  "alias_preguntas": {
+    "enginex-historial-000001": {
+      "aliases": {
+        "enginex-historial": {
+          "is_write_index": true
+        }
+      }
+    }
+  },
+  "ciclo_de_vida": {
+    "enginex-historial-000001": {
+      "managed": true,
+      "policy": "enginex-historial-policy",
+      "phase": "hot",
+      "action": "rollover",
+      "step": "check-rollover-ready"
+    },
+    "enginex-scraping-errores-2026.12.17": {
+      "managed": true,
+      "policy": "enginex-scraping-errores-policy",
+      "phase": "hot",
+      "action": "complete",
+      "step": "complete"
+    },
+    "enginex-scraping-logs-2026.12.16": {
+      "managed": true,
+      "policy": "enginex-scraping-logs-policy",
+      "phase": "hot",
+      "action": "complete",
+      "step": "complete"
+    },
+    "enginex-scraping-logs-2026.12.17": {
+      "managed": true,
+      "policy": "enginex-scraping-logs-policy",
+      "phase": "hot",
+      "action": "complete",
+      "step": "complete"
+    }
+  },
+  "ultimos_cinco_minutos": {
+    "nodos": {
+      "doc_count_error_upper_bound": 0,
+      "sum_other_doc_count": 0,
+      "buckets": [
+        {
+          "key": "g6-es-node-1",
+          "doc_count": 14
+        },
+        {
+          "key": "g6-es-node-3",
+          "doc_count": 14
+        },
+        {
+          "key": "g6-es-node-2",
+          "doc_count": 10
+        }
+      ]
+    },
+    "maquinas": {
+      "doc_count_error_upper_bound": 0,
+      "sum_other_doc_count": 0,
+      "buckets": [
+        {
+          "key": "g6-logstash-kibana",
+          "doc_count": 1135,
+          "cpu_normalizada": {
+            "value": 0.0690344827586207
+          },
+          "ultima": {
+            "value": 1797535822766.0,
+            "value_as_string": "2026-12-17T19:30:22.766Z"
+          }
+        },
+        {
+          "key": "g6-es-node-1",
+          "doc_count": 1132,
+          "cpu_normalizada": {
+            "value": 0.04426666666666667
+          },
+          "ultima": {
+            "value": 1797535818824.0,
+            "value_as_string": "2026-12-17T19:30:18.824Z"
+          }
+        },
+        {
+          "key": "g6-es-node-2",
+          "doc_count": 1115,
+          "cpu_normalizada": {
+            "value": 0.06748275862068966
+          },
+          "ultima": {
+            "value": 1797535820454.0,
+            "value_as_string": "2026-12-17T19:30:20.454Z"
+          }
+        },
+        {
+          "key": "g6-es-node-3",
+          "doc_count": 1097,
+          "cpu_normalizada": {
+            "value": 0.037724137931034483
+          },
+          "ultima": {
+            "value": 1797535819654.0,
+            "value_as_string": "2026-12-17T19:30:19.654Z"
+          }
+        }
+      ]
+    }
+  },
+  "reglas": [
+    {
+      "regla": "EngineX - CPU alta",
+      "habilitada": true,
+      "estado": "ok",
+      "ultima": "succeeded"
+    },
+    {
+      "regla": "EngineX - Sin logs de scraping",
+      "habilitada": true,
+      "estado": "ok",
+      "ultima": "succeeded"
+    },
+    {
+      "regla": "EngineX - Disco lleno",
+      "habilitada": true,
+      "estado": "ok",
+      "ultima": "succeeded"
+    },
+    {
+      "regla": "EngineX - Metricbeat sin datos",
+      "habilitada": true,
+      "estado": "ok",
+      "ultima": "succeeded"
+    },
+    {
+      "regla": "EngineX - Error de formato del scraper",
+      "habilitada": true,
+      "estado": "active",
+      "ultima": "succeeded"
+    }
+  ],
+  "disparos": [
+    {
+      "rule_name": "EngineX - Error de formato del scraper",
+      "message": "alert 'EngineX - Error de formato del scraper' is active for group 'all documents':\n\n- Value: 1\n- Conditions Met: count is greater than 0 over 30m\n- Timestamp: 2026-12-17T19:26:20.966Z",
+      "@timestamp": "2026-12-17T19:26:43.245Z"
+    },
+    {
+      "rule_name": "EngineX - Metricbeat sin datos",
+      "message": "alert 'EngineX - Metricbeat sin datos' is active for group 'all documents':\n\n- Value: 0\n- Conditions Met: count is less than 1 over 5m\n- Timestamp: 2026-12-17T18:41:29.102Z",
+      "@timestamp": "2026-12-17T18:41:49.168Z"
+    },
+    {
+      "rule_name": "EngineX - Error de formato del scraper",
+      "message": "alert 'EngineX - Error de formato del scraper' is active for group 'all documents':\n\n- Value: 1\n- Conditions Met: count is greater than 0 over 30m\n- Timestamp: 2026-12-17T11:41:49.574Z",
+      "@timestamp": "2026-12-17T11:41:57.216Z"
+    }
+  ],
+  "paneles": {
+    "[ENGINEX] Datos": "fa2ebc2e-1ff7-5e64-bb12-009e9c3731a9",
+    "[ENGINEX] Operación": "45aacce2-6c57-589d-8927-b98fdef27b6e",
+    "[ENGINEX] Chatbot": "5d04a320-d028-5bde-857b-987032d12fa0"
+  },
+  "api_cx5": {
+    "estado": 200,
+    "anios": [
+      2026,
+      2025,
+      2023,
+      2022,
+      2020,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013
+    ]
+  }
+}

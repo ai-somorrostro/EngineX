@@ -1,0 +1,202 @@
+{
+  "utc": "2026-12-17T19:24:38.998974+00:00",
+  "estado": {
+    "cluster_name": "enginex-bda-g6",
+    "status": "yellow",
+    "timed_out": false,
+    "number_of_nodes": 2,
+    "number_of_data_nodes": 2,
+    "active_primary_shards": 62,
+    "active_shards": 82,
+    "relocating_shards": 0,
+    "initializing_shards": 0,
+    "unassigned_shards": 42,
+    "unassigned_primary_shards": 0,
+    "delayed_unassigned_shards": 42,
+    "number_of_pending_tasks": 0,
+    "number_of_in_flight_fetch": 0,
+    "task_max_waiting_in_queue_millis": 0,
+    "active_shards_percent_as_number": 66.12903225806451
+  },
+  "nodos": {
+    "PLhcYydSSoij3q0Z1gwgjQ": {
+      "name": "g6-es-node-3",
+      "transport_address": "192.168.136.203:9300"
+    },
+    "Nl8fYS_cSFyPsvUwqdlrUQ": {
+      "name": "g6-es-node-1",
+      "transport_address": "192.168.136.201:9300"
+    }
+  },
+  "shards": {
+    "indices": {
+      "enginex-scraping-logs-2026.12.16": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "PLhcYydSSoij3q0Z1gwgjQ"
+            },
+            {
+              "state": "STARTED",
+              "primary": false,
+              "node": "Nl8fYS_cSFyPsvUwqdlrUQ"
+            }
+          ]
+        }
+      },
+      "enginex-catalogo": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "Nl8fYS_cSFyPsvUwqdlrUQ"
+            },
+            {
+              "state": "UNASSIGNED",
+              "primary": false,
+              "node": null
+            }
+          ]
+        }
+      },
+      "enginex-scraping-logs-2026.12.17": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "PLhcYydSSoij3q0Z1gwgjQ"
+            },
+            {
+              "state": "STARTED",
+              "primary": false,
+              "node": "Nl8fYS_cSFyPsvUwqdlrUQ"
+            }
+          ]
+        }
+      },
+      "enginex-alertas": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "PLhcYydSSoij3q0Z1gwgjQ"
+            },
+            {
+              "state": "UNASSIGNED",
+              "primary": false,
+              "node": null
+            }
+          ]
+        }
+      },
+      "enginex-manuales-v2": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "PLhcYydSSoij3q0Z1gwgjQ"
+            },
+            {
+              "state": "STARTED",
+              "primary": false,
+              "node": "Nl8fYS_cSFyPsvUwqdlrUQ"
+            }
+          ]
+        }
+      },
+      "enginex-historial-000001": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "PLhcYydSSoij3q0Z1gwgjQ"
+            },
+            {
+              "state": "UNASSIGNED",
+              "primary": false,
+              "node": null
+            }
+          ]
+        }
+      },
+      "enginex-scraping-errores-2026.12.17": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "Nl8fYS_cSFyPsvUwqdlrUQ"
+            },
+            {
+              "state": "UNASSIGNED",
+              "primary": false,
+              "node": null
+            }
+          ]
+        }
+      },
+      "enginex-historial-chats": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "PLhcYydSSoij3q0Z1gwgjQ"
+            },
+            {
+              "state": "UNASSIGNED",
+              "primary": false,
+              "node": null
+            }
+          ]
+        }
+      },
+      "enginex-documents": {
+        "shards": {
+          "0": [
+            {
+              "state": "STARTED",
+              "primary": false,
+              "node": "PLhcYydSSoij3q0Z1gwgjQ"
+            },
+            {
+              "state": "STARTED",
+              "primary": true,
+              "node": "Nl8fYS_cSFyPsvUwqdlrUQ"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "documentos": {
+    "manuales-v2": 261630,
+    "historial": 62,
+    "historial-chats": 14,
+    "catalogo": 311
+  },
+  "api": {
+    "ruta": "/chat/anios?marca=mazda&modelo=cx-5",
+    "http": 200,
+    "resultado": [
+      2026,
+      2025,
+      2023,
+      2022,
+      2020,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013
+    ]
+  }
+}

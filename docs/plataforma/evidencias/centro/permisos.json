@@ -1,0 +1,64 @@
+{
+  "utc": "2026-12-17T19:25:23Z",
+  "ejecucion": "g6-es-node-1, /root/enginex/pruebas.py",
+  "prueba": "_security/_authenticate, _security/user/_has_privileges y lectura real fuera del rol",
+  "sin_autenticacion": 401,
+  "claves": [
+    {
+      "nombre": "enginex-asistente",
+      "permiso_confirmado": "create_doc enginex-historial",
+      "permiso_denegado": "index enginex-manuales-v2",
+      "consulta_denegada": "POST /enginex-scraping-logs-2026.12.17/_search",
+      "http": 403
+    },
+    {
+      "nombre": "enginex-indexador",
+      "permiso_confirmado": "index enginex-manuales-v2",
+      "permiso_denegado": "create_doc enginex-historial",
+      "consulta_denegada": "POST /enginex-historial/_search",
+      "http": 403
+    },
+    {
+      "nombre": "enginex-logstash",
+      "permiso_confirmado": "index enginex-scraping-logs-2026.12.17",
+      "permiso_denegado": "index enginex-historial",
+      "consulta_denegada": "POST /enginex-historial/_search",
+      "http": 403
+    },
+    {
+      "nombre": "enginex-desarrolladores",
+      "permiso_confirmado": "read enginex-catalogo",
+      "permiso_denegado": "index enginex-manuales-v2",
+      "consulta_denegada": "POST /metricbeat-9.5.5/_search",
+      "http": 403
+    },
+    {
+      "nombre": "enginex-metricbeat-1",
+      "permiso_confirmado": "create_doc metricbeat-9.5.5",
+      "permiso_denegado": "index enginex-manuales-v2",
+      "consulta_denegada": "POST /enginex-historial/_search",
+      "http": 403
+    },
+    {
+      "nombre": "enginex-metricbeat-2",
+      "permiso_confirmado": "create_doc metricbeat-9.5.5",
+      "permiso_denegado": "index enginex-manuales-v2",
+      "consulta_denegada": "POST /enginex-historial/_search",
+      "http": 403
+    },
+    {
+      "nombre": "enginex-metricbeat-3",
+      "permiso_confirmado": "create_doc metricbeat-9.5.5",
+      "permiso_denegado": "index enginex-manuales-v2",
+      "consulta_denegada": "POST /enginex-historial/_search",
+      "http": 403
+    },
+    {
+      "nombre": "enginex-metricbeat-4",
+      "permiso_confirmado": "create_doc metricbeat-9.5.5",
+      "permiso_denegado": "index enginex-manuales-v2",
+      "consulta_denegada": "POST /enginex-historial/_search",
+      "http": 403
+    }
+  ]
+}
