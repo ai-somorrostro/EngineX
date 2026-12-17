@@ -1,3 +1,5 @@
+import asyncio
+import json
 import os
 import unittest
 from unittest.mock import patch
@@ -8,9 +10,11 @@ from pydantic import ValidationError
 from rag.api import (
     ElegirAnio,
     Pregunta,
+    PreguntaChat,
     abrir_imagen,
     consultar_historial,
     resolver_pregunta,
+    responder_chat_progreso,
 )
 
 
@@ -59,7 +63,8 @@ class TestMiaExplainabilityAndRobustness(unittest.TestCase):
 
     def test_resolver_pregunta_sin_manual(self):
         datos = Pregunta(pregunta="¿Qué es el TPMS?", marca="Mazda", modelo="CX-99", anio=2099)
-        with patch("rag.api.consulta_en_ingles", return_value="What is TPMS?"), \
+        with patch("rag.api.manuales_del_modelo", return_value={}), \
+             patch("rag.api.consulta_en_ingles", return_value="What is TPMS?"), \
              patch("rag.api.obtener_embedder", return_value=object()), \
              patch("rag.api.recuperar_documentos", return_value=[]), \
              patch("rag.api.ampliar_contexto", return_value=[]), \
@@ -76,13 +81,15 @@ class TestMiaExplainabilityAndRobustness(unittest.TestCase):
             {"manual": "mazda/2026-cx-30.pdf", "page": 220, "text": "Additional TPMS warning details.", "puntuacion": 1.42},
         ]
         fuentes_llm = [{"manual": "mazda/2026-cx-30.pdf", "pagina": 219}]
-        with patch("rag.api.obtener_embedder", return_value=object()), \
+        fases = []
+        with patch("rag.api.manuales_del_modelo", return_value={2026: {"cx-30"}}), \
+             patch("rag.api.obtener_embedder", return_value=object()), \
              patch("rag.api.recuperar_documentos", return_value=docs), \
              patch("rag.api.ampliar_contexto", return_value=docs), \
              patch("rag.api._preparar_imagenes", return_value=[]), \
              patch("rag.api.imagenes_de_pagina", return_value=[]), \
              patch("rag.api.responder_con_fuentes", return_value=("Monitors tire pressure [F1] and more [F9].", fuentes_llm)):
-            res = resolver_pregunta(datos)
+            res = resolver_pregunta(datos, avisar=fases.append)
 
         self.assertEqual(res.estado, "respondida")
         self.assertIn("[F1]", res.respuesta)
@@ -92,6 +99,24 @@ class TestMiaExplainabilityAndRobustness(unittest.TestCase):
         self.assertTrue(res.recuperados[0].citada)
         self.assertFalse(res.recuperados[1].citada)
         self.assertEqual(res.recuperados[0].puntuacion, 1.67)
+        self.assertEqual(fases[0]["fase"], "buscando")
+        self.assertEqual(fases[-1]["fase"], "escribiendo")
+
+    def test_respuesta_progreso_conserva_los_campos_del_evento(self):
+        datos = PreguntaChat(pregunta="¿Qué es el TPMS?", marca="Mazda", modelo="CX-30")
+        progreso = {"fase": "buscando", "detalle": "Buscando manuales del Mazda CX-30"}
+
+        def responder(datos, *, avisar):
+            avisar(progreso)
+            return ElegirAnio(anios=[2026, 2023])
+
+        async def leer_eventos():
+            respuesta = responder_chat_progreso(datos)
+            return [json.loads(linea) async for linea in respuesta.body_iterator]
+
+        with patch("rag.api._responder_chat", side_effect=responder):
+            eventos = asyncio.run(leer_eventos())
+        self.assertEqual(eventos, [progreso, {"resultado": {"estado": "elegir_anio", "anios": [2026, 2023]}}])
 
 
 if __name__ == "__main__":

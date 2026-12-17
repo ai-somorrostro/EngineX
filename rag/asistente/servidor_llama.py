@@ -43,6 +43,11 @@ def llama_pid() -> int | None:
         return None
 
 
+def llama_activo(timeout: float = 0.5) -> bool:
+    """Indica si hay un servidor llama-server propio o externo respondiendo."""
+    return llama_pid() is not None or _llama_saludable(timeout=timeout)
+
+
 def parar_llama() -> None:
     """Detiene el proceso llama-server autogestionado para liberar VRAM y RAM."""
     global _llama_proc, _llama_modelo_activo
@@ -74,6 +79,12 @@ def _iniciar_llama(
     reasoning_budget: int | None = None,
 ) -> None:
     global _llama_proc, _llama_modelo_activo
+    parsed = urlparse(LLAMA_URL)
+    if (parsed.hostname or "127.0.0.1") not in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}:
+        if _llama_saludable(timeout=1.0):
+            return
+        raise ConnectionError(f"El servidor llama-server externo no responde en {LLAMA_URL}")
+
     ruta_modelo = _resolver_ruta_modelo(modelo)
     if not ruta_modelo.is_file():
         if _llama_saludable(timeout=0.8):
@@ -101,9 +112,12 @@ def _iniciar_llama(
                 raise FileNotFoundError(f"No se encontró llama-server en {llama_bin}")
 
             parsed = urlparse(LLAMA_URL)
+            host_bind = os.getenv("LLAMA_BIND_HOST") or (
+                "0.0.0.0" if parsed.hostname in (None, "127.0.0.1", "localhost") else parsed.hostname
+            )
             cmd = [
                 str(llama_bin), "--model", str(ruta_modelo),
-                "--host", parsed.hostname or "127.0.0.1",
+                "--host", host_bind,
                 "--port", str(parsed.port or 11435),
                 "--ctx-size", os.getenv("LLAMA_CTX_SIZE", "8192"),
                 "--parallel", "1", "--flash-attn", "auto", "--load-mode", "none", "--no-webui",

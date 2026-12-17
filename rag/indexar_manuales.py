@@ -1,6 +1,9 @@
 import argparse
 import json
+import logging
+import os
 import re
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
@@ -13,8 +16,10 @@ from prefect.futures import as_completed
 from prefect.task_runners import ThreadPoolTaskRunner
 
 from modelos_embeding.embedder import liberar_embedder, obtener_embedder
-from rag.elastic import peticion, url_elasticsearch
+from rag.elastic import peticion as peticion_elasticsearch, url_elasticsearch
 from rag.loader import image_folder
+
+peticion = partial(peticion_elasticsearch, variable_api_key="INDEXADOR_API_KEY")
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_MARKDOWN_DIR = DEFAULT_DATA_DIR / "markdown"
@@ -109,7 +114,19 @@ def _campos_indice(dims: int = 768) -> dict:
 def _asegurar_indice(indice: str, force: bool, dims: int = 768) -> None:
     """Prepara el índice de Elasticsearch; con force=True lo elimina y recrea vacío."""
     campos = _campos_indice(dims=dims)
+    nombre = unquote(indice.rsplit("/", 1)[-1])
+    usa_plantilla = nombre == "enginex-manuales" or nombre.startswith("enginex-manuales-")
+    if usa_plantilla:
+        # Exigir los analizadores hace fallar la creación si no se ha cargado la plantilla.
+        campos["text"].update(analyzer="enginex_ingles", search_analyzer="enginex_ingles_busqueda")
+
     if force:
+        if usa_plantilla:
+            base = indice.rsplit("/", 1)[0]
+            resultado = peticion(f"{base}/_index_template/_simulate_index/{quote(nombre, safe='')}", "POST")
+            texto = resultado["template"]["mappings"]["properties"]["text"]
+            if any(texto.get(campo) != campos["text"][campo] for campo in ("analyzer", "search_analyzer")):
+                raise RuntimeError(f"No se puede recrear {nombre}: la plantilla no tiene los analizadores de EngineX.")
         try:
             peticion(indice, "DELETE")
         except HTTPError as error:
@@ -119,24 +136,36 @@ def _asegurar_indice(indice: str, force: bool, dims: int = 768) -> None:
         return
 
     try:
-        info = peticion(indice, "GET") or {}
-        dims_actual = (
-            next(iter(info.values()), {})
-            .get("mappings", {})
-            .get("properties", {})
-            .get("embedding", {})
-            .get("dims")
-        )
-        if dims_actual is not None and dims_actual != dims:
-            raise RuntimeError(
-                f"El índice tiene embeddings de {dims_actual} dimensiones y el modelo actual usa {dims}. "
-                "Ejecuta de nuevo con --force para reconstruir el índice."
-            )
-        peticion(f"{indice}/_mapping", "PUT", {"properties": {"images": {"type": "keyword"}}})
+        info = peticion(indice, "GET")
     except HTTPError as error:
         if error.code != 404:
             raise
-        peticion(indice, "PUT", {"mappings": {"properties": campos}})
+        try:
+            peticion(indice, "PUT", {"mappings": {"properties": campos}})
+            return
+        except HTTPError as creacion:
+            # Otro indexador puede haberlo creado entre ambas peticiones.
+            if creacion.code != 400 or b"resource_already_exists_exception" not in creacion.read():
+                raise
+        info = peticion(indice, "GET")
+
+    for nombre_indexado, metadata in info.items():
+        propiedades = metadata.get("mappings", {}).get("properties", {})
+        dims_actual = propiedades.get("embedding", {}).get("dims")
+        if dims_actual is not None and dims_actual != dims:
+            raise RuntimeError(
+                f"El índice {nombre_indexado} tiene embeddings de {dims_actual} dimensiones "
+                f"y el modelo actual usa {dims}."
+            )
+        if usa_plantilla:
+            texto = propiedades.get("text", {})
+            if any(texto.get(campo) != campos["text"][campo] for campo in ("analyzer", "search_analyzer")):
+                logging.getLogger(__name__).warning(
+                    "El índice %s requiere la migración de manuales descrita en docs/plataforma/mappings.md.",
+                    nombre_indexado,
+                )
+        if "images" not in propiedades:
+            peticion(f"{indice}/_mapping", "PUT", {"properties": {"images": {"type": "keyword"}}})
 
 
 def _filtrar_pendientes(indice: str, lote: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
@@ -205,7 +234,7 @@ def indexar_manuales(
     markdown_dir: str = str(DEFAULT_MARKDOWN_DIR),
     images_dir: str = str(DEFAULT_IMAGES_DIR),
     url: str | None = None,
-    index: str = "enginex-manuales",
+    index: str | None = None,
     force: bool = False,
     max_workers: int = 4,
 ) -> dict[str, int]:
@@ -218,7 +247,8 @@ def indexar_manuales(
         raise FileNotFoundError(f"No encontré manuales Markdown en {md_root}. Ejecuta primero el chunking.")
 
     es_url = (url or url_elasticsearch()).rstrip("/")
-    indice = f"{es_url}/{quote(index, safe='')}"
+    nombre_indice = index or os.getenv("ELASTIC_INDEX") or "enginex-manuales"
+    indice = f"{es_url}/{quote(nombre_indice, safe='')}"
     _asegurar_indice(indice, force=force)
     if force:
         logger.info("Modo force activado: índice '%s' vaciado y recreado.", index)
@@ -281,8 +311,8 @@ def main() -> None:
     parser.add_argument("--markdown-dir", type=Path, default=DEFAULT_MARKDOWN_DIR)
     parser.add_argument("--images-dir", type=Path, default=DEFAULT_IMAGES_DIR)
     parser.add_argument("--url", default=url_elasticsearch())
-    parser.add_argument("--index", default="enginex-manuales")
-    parser.add_argument("--force", action="store_true", help="Elimina todos los documentos de Elasticsearch antes de indexar.")
+    parser.add_argument("--index", help="Índice de destino. Por defecto usa ELASTIC_INDEX.")
+    parser.add_argument("--force", action="store_true", help="Recrea el índice desde cero. Requiere una clave de mantenimiento con permiso delete_index.")
     parser.add_argument("--workers", type=int, default=4, help="Número de workers concurrentes (default: 4).")
     parser.add_argument("--serve", action="store_true", help="Registra y deja el flujo escuchando en Prefect.")
     args = parser.parse_args()

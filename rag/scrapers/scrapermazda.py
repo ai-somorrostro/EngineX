@@ -38,6 +38,7 @@ def _registrar_log_scraping(
     LOG_SCRAPER.parent.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S,%f")[:-3] + "Z"
     modelo_slug = "-".join(modelo.lower().split()) or "unknown"
+    anio = anio.partition(".")[0]
     linea = f"{ts} {nivel} [mazda] {anio} {modelo_slug}: pdf={pdf_estado} img={img_estado} status={status} duration_ms={duracion_ms}"
     if detalle:
         linea += f" {detalle.replace(chr(10), ' ')}"
@@ -233,10 +234,16 @@ def scrapear_anio(
     filas = []
     with requests.Session() as sesion:
         sesion.headers.update(HEADERS)
+        t_inicio = time.monotonic()
         try:
             modelos = sesion.get(f"{BASE_URL}/api/vehicles/{anio}/all", timeout=20)
             modelos.raise_for_status()
         except requests.RequestException as err:
+            estado_http = err.response.status_code if err.response is not None else 0
+            _registrar_log_scraping(
+                "ERROR", anio, "listado", "SKIP", "SKIP", estado_http,
+                int((time.monotonic() - t_inicio) * 1000), str(err),
+            )
             logger.warning(f"Año {anio} omitido: {err}")
             return []
         for m in modelos.json().get("body", []):
@@ -300,6 +307,7 @@ def scraper_mazda_flow(
     descargar_fotos: bool = True,
     descargar_pdfs: bool = True,
     anios: list[str] | None = None,
+    actualizar_csv: bool = True,
 ) -> int:
     """Descarga manuales y foto principal de Mazda en paralelo por rango de años."""
     logger = get_run_logger()
@@ -323,15 +331,17 @@ def scraper_mazda_flow(
             hecho = next(as_completed(en_curso))
             en_curso.remove(hecho)
             filas = hecho.result()
-            guardar_csv(filas)
+            if actualizar_csv:
+                guardar_csv(filas)
             total += len(filas)
         en_curso.append(scrapear_anio.submit(anio, pausa_segundos, descargar_fotos, descargar_pdfs))
 
     for hecho in as_completed(en_curso):
         filas = hecho.result()
-        guardar_csv(filas)
+        if actualizar_csv:
+            guardar_csv(filas)
         total += len(filas)
-    logger.info(f"Completado: {total} filas guardadas")
+    logger.info("Completado: %d filas %s", total, "guardadas" if actualizar_csv else "obtenidas")
     return total
 
 
@@ -343,6 +353,7 @@ def main() -> int:
     parser.add_argument("--pausa", type=float, default=1.0, help="Pausa entre modelos (s).")
     parser.add_argument("--sin-fotos", action="store_true")
     parser.add_argument("--sin-pdfs", action="store_true")
+    parser.add_argument("--sin-csv", action="store_true", help="Escribe el log sin actualizar el CSV del catálogo.")
     parser.add_argument("--anios", nargs="+")
     parser.add_argument("--serve", action="store_true", help="Deja el flujo escuchando en Prefect.")
     args = parser.parse_args()
@@ -354,6 +365,7 @@ def main() -> int:
         "pausa_segundos": args.pausa,
         "descargar_fotos": not args.sin_fotos,
         "descargar_pdfs": not args.sin_pdfs,
+        "actualizar_csv": not args.sin_csv,
     }
     if args.serve:
         scraper_mazda_flow.serve(name="scraper-mazda", parameters=params, limit=1)
