@@ -1,0 +1,8 @@
+[Unit]
+Description=Kafka de EngineX hacia Logstash por SSH
+[Service]
+ExecStart=/usr/bin/ssh -i /home/g6/bda-g6/sync-key -o UserKnownHostsFile=/home/g6/bda-g6/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=8 -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -NT -R 127.0.0.1:9092:127.0.0.1:9092 enginexsync@192.168.136.204
+Restart=always
+RestartSec=10s
+[Install]
+WantedBy=default.target

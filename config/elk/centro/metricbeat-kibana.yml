@@ -1,0 +1,22 @@
+metricbeat.modules:
+  - module: system
+    period: 10s
+    metricsets: [cpu, load, memory, network, filesystem, fsstat, diskio, uptime]
+    cpu.metrics: [percentages, normalized_percentages]
+    filesystem.ignore_types: [nsfs, tmpfs, devtmpfs, devpts, proc, sysfs, cgroup, cgroup2, overlay]
+processors:
+  - add_host_metadata: ~
+setup.template.enabled: false
+setup.ilm.enabled: true
+queue.mem:
+  events: 6400
+  flush.min_events: 256
+  flush.timeout: 10s
+output.elasticsearch:
+  timeout: 180s
+  bulk_max_size: 256
+  hosts: ["https://192.168.136.201:9200","https://192.168.136.217:9200","https://192.168.136.203:9200"]
+  api_key: "${ENGINEX_METRICBEAT}"
+  ssl.certificate_authorities: ["/etc/metricbeat/ca.crt"]
+  ssl.verification_mode: full
+  loadbalance: true
