@@ -221,7 +221,7 @@ def guardar_csv(filas_nuevas: list[dict[str, str]]) -> None:
     temporal.replace(CSV_SALIDA)
 
 
-@task(name="scrapear-anio", cache_policy=NO_CACHE, task_run_name="anio-{anio}")
+@task(name="scrapear-anio", retries=2, retry_delay_seconds=10, cache_policy=NO_CACHE, task_run_name="anio-{anio}")
 def scrapear_anio(
     anio: str,
     pausa_segundos: float = 1.0,
