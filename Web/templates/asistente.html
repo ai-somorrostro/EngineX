@@ -48,8 +48,9 @@
       {% if flotante %}
         <div class="asistente-avatar" aria-hidden="true"
              data-quieto='{{ lobato_quieto|tojson }}'
-             data-pensando='{{ lobato_pensando|tojson }}'>
-          <img src="{{ lobato_quieto[0] if lobato_quieto else '' }}" width="1448" height="1086" alt="">
+             data-pensando='{{ lobato_pensando|tojson }}'
+             data-hablando='{{ lobato_hablando|tojson }}'>
+          <img src="{{ lobato_quieto[0] if lobato_quieto else '' }}" width="1448" height="1448" alt="">
         </div>
         <div class="asistente-coche-foto" id="asistente-coche-foto" hidden>
           <img id="asistente-coche-img" src="" alt="">
@@ -87,8 +88,9 @@
     {% if not flotante %}
       <div class="asistente-presentador" aria-hidden="true"
            data-quieto='{{ lobato_quieto|tojson }}'
-           data-pensando='{{ lobato_pensando|tojson }}'>
-        <img src="{{ lobato_quieto[0] if lobato_quieto else '' }}" width="1448" height="1086" alt="">
+           data-pensando='{{ lobato_pensando|tojson }}'
+           data-hablando='{{ lobato_hablando|tojson }}'>
+        <img src="{{ lobato_quieto[0] if lobato_quieto else '' }}" width="1448" height="1448" alt="">
       </div>
     {% endif %}
 
@@ -103,4 +105,25 @@
       <p class="asistente-estado" id="asistente-estado" role="status"></p>
     </footer>
   </section>
+
+  {% if not flotante %}
+    <dialog class="asistente-dialogo" id="asistente-dialogo-borrar" aria-labelledby="asistente-dialogo-titulo" aria-describedby="asistente-dialogo-desc">
+      <div class="asistente-dialogo-cuerpo">
+        <div class="asistente-dialogo-icono" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6M14 11v6"/>
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+          </svg>
+        </div>
+        <h2 id="asistente-dialogo-titulo">¿Borrar conversación?</h2>
+        <p id="asistente-dialogo-desc">Se eliminarán todos los mensajes de este chat de forma permanente.</p>
+        <div class="asistente-dialogo-acciones">
+          <button class="asistente-btn" id="asistente-dialogo-cancelar" type="button" autofocus>Cancelar</button>
+          <button class="boton" id="asistente-dialogo-confirmar" type="button">Borrar chat</button>
+        </div>
+      </div>
+    </dialog>
+  {% endif %}
 </div>
