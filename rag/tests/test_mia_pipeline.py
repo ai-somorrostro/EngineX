@@ -1,0 +1,98 @@
+import os
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from rag.api import (
+    ElegirAnio,
+    Pregunta,
+    abrir_imagen,
+    consultar_historial,
+    resolver_pregunta,
+)
+
+
+class TestMiaSecurity(unittest.TestCase):
+    def test_historial_requires_configured_bearer_token(self):
+        with patch.dict(os.environ, {"ENGINEX_HISTORY_ADMIN_TOKEN": ""}, clear=False):
+            with self.assertRaises(HTTPException) as ctx:
+                consultar_historial(authorization="Bearer secret")
+            self.assertEqual(ctx.exception.status_code, 404)
+
+        with patch.dict(os.environ, {"ENGINEX_HISTORY_ADMIN_TOKEN": "top-secret"}, clear=False):
+            with self.assertRaises(HTTPException) as ctx_missing:
+                consultar_historial(authorization="")
+            self.assertEqual(ctx_missing.exception.status_code, 403)
+
+            with self.assertRaises(HTTPException) as ctx_wrong:
+                consultar_historial(authorization="Bearer wrong")
+            self.assertEqual(ctx_wrong.exception.status_code, 403)
+
+            with patch("rag.api.peticion", return_value={"hits": {"hits": []}}) as mock_es:
+                res = consultar_historial(authorization="Bearer top-secret")
+                self.assertEqual(res, [])
+                mock_es.assert_called_once()
+
+    def test_abrir_imagen_blocks_path_traversal(self):
+        with self.assertRaises(HTTPException) as ctx:
+            abrir_imagen("..", "..", "etc/passwd")
+        self.assertEqual(ctx.exception.status_code, 404)
+
+    def test_pregunta_validation_bounds(self):
+        with self.assertRaises(ValidationError):
+            Pregunta(pregunta="", marca="Mazda", modelo="CX-30", anio=2026)
+        with self.assertRaises(ValidationError):
+            Pregunta(pregunta="x" * 1001, marca="Mazda", modelo="CX-30", anio=2026)
+        with self.assertRaises(ValidationError):
+            Pregunta(pregunta="TPMS?", marca="Mazda", modelo="CX-30", anio=1800)
+
+
+class TestMiaExplainabilityAndRobustness(unittest.TestCase):
+    def test_resolver_pregunta_ambiguous_year_returns_elegir_anio(self):
+        datos = Pregunta(pregunta="¿Qué es el TPMS?", marca="Mazda", modelo="CX-30", anio=None)
+        with patch("rag.api.manuales_del_modelo", return_value={2023: {"cx-30"}, 2026: {"cx-30"}}):
+            res = resolver_pregunta(datos)
+        self.assertIsInstance(res, ElegirAnio)
+        self.assertEqual(res.anios, [2026, 2023])
+
+    def test_resolver_pregunta_sin_manual(self):
+        datos = Pregunta(pregunta="¿Qué es el TPMS?", marca="Mazda", modelo="CX-99", anio=2099)
+        with patch("rag.api.consulta_en_ingles", return_value="What is TPMS?"), \
+             patch("rag.api.obtener_embedder", return_value=object()), \
+             patch("rag.api.recuperar_documentos", return_value=[]), \
+             patch("rag.api.ampliar_contexto", return_value=[]), \
+             patch("rag.api._preparar_imagenes", return_value=[]), \
+             patch("rag.api.responder_con_fuentes", return_value=("", [])):
+            res = resolver_pregunta(datos, castellano=True)
+        self.assertEqual(res.estado, "sin_manual")
+        self.assertIn("No encontré un manual", res.respuesta)
+
+    def test_resolver_pregunta_filters_invalid_citations_and_preserves_recuperados(self):
+        datos = Pregunta(pregunta="What does TPMS do?", marca="Mazda", modelo="CX-30", anio=2026)
+        docs = [
+            {"manual": "mazda/2026-cx-30.pdf", "page": 219, "text": "TPMS monitors tire air pressure.", "puntuacion": 1.67},
+            {"manual": "mazda/2026-cx-30.pdf", "page": 220, "text": "Additional TPMS warning details.", "puntuacion": 1.42},
+        ]
+        fuentes_llm = [{"manual": "mazda/2026-cx-30.pdf", "pagina": 219}]
+        with patch("rag.api.obtener_embedder", return_value=object()), \
+             patch("rag.api.recuperar_documentos", return_value=docs), \
+             patch("rag.api.ampliar_contexto", return_value=docs), \
+             patch("rag.api._preparar_imagenes", return_value=[]), \
+             patch("rag.api.imagenes_de_pagina", return_value=[]), \
+             patch("rag.api.responder_con_fuentes", return_value=("Monitors tire pressure [F1] and more [F9].", fuentes_llm)):
+            res = resolver_pregunta(datos)
+
+        self.assertEqual(res.estado, "respondida")
+        self.assertIn("[F1]", res.respuesta)
+        self.assertNotIn("[F9]", res.respuesta)
+        self.assertEqual(len(res.fuentes), 1)
+        self.assertEqual(len(res.recuperados), 2)
+        self.assertTrue(res.recuperados[0].citada)
+        self.assertFalse(res.recuperados[1].citada)
+        self.assertEqual(res.recuperados[0].puntuacion, 1.67)
+
+
+if __name__ == "__main__":
+    unittest.main()
