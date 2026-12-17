@@ -6,14 +6,22 @@
     "servicio": "Logstash",
     "descripcion": "Escritura de documentos, catálogo y logs.",
     "permisos": {
-      "cluster": ["monitor"],
+      "cluster": [
+        "monitor"
+      ],
       "indices": [
         "enginex-catalogo*",
         "enginex-scraping-logs*",
         "enginex-scraping-errores*",
         "enginex-documents*"
       ],
-      "privilegios": ["auto_configure", "create_doc", "create_index", "index", "view_index_metadata"]
+      "privilegios": [
+        "auto_configure",
+        "create_doc",
+        "create_index",
+        "index",
+        "view_index_metadata"
+      ]
     }
   },
   {
@@ -23,11 +31,42 @@
     "servicio": "API del asistente (Mikel)",
     "descripcion": "Lectura de manuales y catálogo; lectura y escritura del historial.",
     "permisos": {
-      "cluster": ["monitor"],
+      "cluster": [
+        "monitor"
+      ],
       "indices": [
-        "enginex-manuales* (read)",
-        "enginex-catalogo* (read)",
-        "enginex-historial* (read, write, create_index)"
+        {
+          "names": [
+            "enginex-manuales*",
+            "enginex-catalogo*"
+          ],
+          "privileges": [
+            "read",
+            "view_index_metadata"
+          ]
+        },
+        {
+          "names": [
+            "enginex-historial",
+            "enginex-historial-0*"
+          ],
+          "privileges": [
+            "read",
+            "create_doc",
+            "view_index_metadata"
+          ]
+        },
+        {
+          "names": [
+            "enginex-historial-chats"
+          ],
+          "privileges": [
+            "read",
+            "write",
+            "create_index",
+            "view_index_metadata"
+          ]
+        }
       ]
     }
   },
@@ -38,9 +77,33 @@
     "servicio": "Scripts de indexado de manuales",
     "descripcion": "Escritura de manuales y resultados de evaluación.",
     "permisos": {
-      "cluster": ["monitor"],
-      "indices": ["enginex-manuales*", "enginex-evaluacion-*"],
-      "privilegios": ["create_index", "write", "view_index_metadata"]
+      "cluster": [
+        "monitor"
+      ],
+      "indices": [
+        {
+          "names": [
+            "enginex-manuales*"
+          ],
+          "privileges": [
+            "create_index",
+            "write",
+            "read",
+            "maintenance",
+            "view_index_metadata"
+          ]
+        },
+        {
+          "names": [
+            "enginex-evaluacion-*"
+          ],
+          "privileges": [
+            "create_index",
+            "write",
+            "view_index_metadata"
+          ]
+        }
+      ]
     }
   },
   {
@@ -50,9 +113,16 @@
     "servicio": "Consultas y Kibana en desarrollo",
     "descripcion": "Solo lectura de todos los índices enginex-*.",
     "permisos": {
-      "cluster": ["monitor"],
-      "indices": ["enginex-*"],
-      "privilegios": ["read", "view_index_metadata"]
+      "cluster": [
+        "monitor"
+      ],
+      "indices": [
+        "enginex-*"
+      ],
+      "privilegios": [
+        "read",
+        "view_index_metadata"
+      ]
     }
   },
   {
@@ -62,9 +132,33 @@
     "servicio": "Metricbeat",
     "descripcion": "Métricas del sistema y del stack.",
     "permisos": {
-      "cluster": ["monitor", "read_ilm", "read_pipeline"],
-      "indices": ["metricbeat-*", ".monitoring-*"],
-      "privilegios": ["auto_configure", "create_doc", "view_index_metadata"]
+      "cluster": [
+        "monitor",
+        "read_ilm",
+        "read_pipeline"
+      ],
+      "indices": [
+        {
+          "names": [
+            "enginex-*"
+          ],
+          "privileges": [
+            "monitor",
+            "view_index_metadata"
+          ]
+        },
+        {
+          "names": [
+            "metricbeat-*",
+            ".monitoring-*"
+          ],
+          "privileges": [
+            "auto_configure",
+            "create_doc",
+            "view_index_metadata"
+          ]
+        }
+      ]
     }
   }
 ]

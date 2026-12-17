@@ -8,7 +8,22 @@ sinónimos, en `enginex-analizadores-ingles`.
 > `embedding` se mantiene en **768** dimensiones porque es lo que usa el embedder
 > actual (`rag/indexar_manuales.py`). La documentación antigua hablaba de 384.
 
-## `enginex-manuales` · plantilla `010-manuales`
+## Manuales · plantilla `enginex-manuales`
+
+La plantilla aporta ambos analizadores. Cárgala antes de crear el índice.
+El indexador comprueba que `text` use `enginex_ingles` y `enginex_ingles_busqueda`;
+si se usó el analizador estándar, hay que reindexar.
+
+`bash scripts/plataforma/reindexar_manuales.sh` crea o completa `enginex-manuales-v2`
+y verifica el mapping y los conteos. En el servidor la API usa
+`ELASTIC_INDEX=enginex-manuales-v2`. El índice original está disponible para
+recuperación. En ese despliegue, para indexar manuales nuevos con el mismo
+destino, usa `python -m rag.indexar_manuales --index enginex-manuales-v2` y la
+clave del indexador si la conexión es HTTPS.
+
+Para futuras migraciones, pausa las escrituras mientras se verifica la copia,
+compara documentos y embeddings y cambia `ELASTIC_INDEX` solo después de comprobar
+el recuento y una búsqueda en el destino.
 
 | Campo | Tipo | Por qué |
 | --- | --- | --- |

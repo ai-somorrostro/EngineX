@@ -69,86 +69,83 @@ ejecutar el paso 3.
 
 ## Instalación en una VM
 
-1. Descarga y descomprime Metricbeat 9.5.5:
+Haz lo siguiente en cada uno de los hosts `node-1`, `node-2` y `node-3`
+una vez que exista acceso al clúster TLS:
+
+1. Instala el paquete oficial de Metricbeat 9.5.5 para la arquitectura de la VM.
+   En Ubuntu AMD64:
 
    ```sh
-   curl -O https://artifacts.elastic.co/downloads/beats/metricbeat/metricbeat-9.5.5-linux-x86_64.tar.gz
-   tar xzf metricbeat-9.5.5-linux-x86_64.tar.gz
-   sudo mv metricbeat-9.5.5-linux-x86_64 /opt/metricbeat
+   curl -fLO https://artifacts.elastic.co/downloads/beats/metricbeat/metricbeat-9.5.5-amd64.deb
+   curl -fLO https://artifacts.elastic.co/downloads/beats/metricbeat/metricbeat-9.5.5-amd64.deb.sha512
+   sha512sum -c metricbeat-9.5.5-amd64.deb.sha512
+   sudo dpkg -i metricbeat-9.5.5-amd64.deb
    ```
 
-2. Copia la configuración y los módulos:
+2. Copia la CA pública desde `certs-distribuido/ca/ca.crt` y la configuración
+   del repositorio. Estos comandos se ejecutan desde un directorio con dichos
+   archivos. Ajusta las rutas si se han copiado a otro directorio:
 
    ```sh
-   sudo cp config/elk/metricbeat/metricbeat.yml /opt/metricbeat/
-   sudo cp -r config/elk/metricbeat/modules.d /opt/metricbeat/
-   sudo mkdir -p /etc/metricbeat/certs
-   sudo cp certs/ca.crt /etc/metricbeat/certs/ca.crt
-   sudo chown -R root:root /opt/metricbeat/modules.d /etc/metricbeat/certs
+   sudo install -D -m 0644 certs-distribuido/ca/ca.crt /etc/metricbeat/certs/ca.crt
+   sudo install -m 0640 config/elk/metricbeat/metricbeat-vm.yml /etc/metricbeat/metricbeat.yml
    ```
 
-3. Crea `/etc/systemd/system/metricbeat.service`:
+3. Crea `/etc/metricbeat/enginex.env` con `sudoedit`. Usa el nombre local
+   y las tres IPs reales. Añade la clave solo en el keystore:
 
    ```ini
-   [Unit]
-   Description=Metricbeat
-   After=network.target
+   VM_NAME=node-1
+   ES_HOSTS='["https://10.0.0.11:9200","https://10.0.0.12:9200","https://10.0.0.13:9200"]'
+   ```
 
+   ```sh
+   sudo chmod 0600 /etc/metricbeat/enginex.env
+   sudo metricbeat keystore create
+   sudo metricbeat keystore add METRICBEAT_API_KEY
+   ```
+
+   Si el keystore ya existe, conserva su contenido y ejecuta solo el segundo
+   comando para añadir la clave. Cuando la pida, pega el valor local de
+   `METRICBEAT_API_KEY` en formato `id:api_key`.
+
+4. Ejecuta `sudo systemctl edit metricbeat` y añade el siguiente bloque.
+
+   ```ini
    [Service]
-   Environment=VM_NAME=vm-erlaitz
-   Environment='ES_HOSTS=["https://10.0.0.11:9200","https://10.0.0.12:9200","https://10.0.0.13:9200"]'
-   Environment=KIBANA_HOST=http://10.0.0.13:5601
-   Environment='KIBANA_HOSTS=["http://10.0.0.13:5601"]'
-   Environment='LOGSTASH_HOSTS=["http://10.0.0.13:9600"]'
-   Environment=ES_CA_CERT=/etc/metricbeat/certs/ca.crt
-   Environment=METRICBEAT_API_KEY=<id:api_key>
-   Environment=ES_SSL_VERIFICATION=full
-   ExecStart=/opt/metricbeat/metricbeat -e -c /opt/metricbeat/metricbeat.yml
-   Restart=always
-   User=root
-
-   [Install]
-   WantedBy=multi-user.target
+   EnvironmentFile=/etc/metricbeat/enginex.env
    ```
 
-4. Ajusta la zona horaria y comprueba la configuración:
+5. Desde una sola VM prepara la plantilla y la política de Metricbeat con una
+   clave temporal de administración. La clave limitada de escritura no debe
+   ejecutar este paso. Tras cargar los activos de índice, verifica la
+   configuración y activa el servicio en las tres VMs:
 
    ```sh
-   sudo /opt/metricbeat/metricbeat test config -c /opt/metricbeat/metricbeat.yml
-   sudo /opt/metricbeat/metricbeat test output -c /opt/metricbeat/metricbeat.yml
-   ```
-
-5. Para leer los procesos del sistema hacen falta capacidades:
-
-   ```sh
-   sudo setcap cap_sys_ptrace,cap_dac_read_search=+ep /opt/metricbeat/metricbeat
-   ```
-
-6. Arranca el servicio:
-
-   ```sh
+   sudo bash -c 'set -a; source /etc/metricbeat/enginex.env; metricbeat test config && metricbeat test output'
    sudo systemctl daemon-reload
    sudo systemctl enable --now metricbeat
-   sudo systemctl status metricbeat
+   sudo journalctl -u metricbeat -n 40 --no-pager
    ```
 
-## `setup -e`: la única excepción
+## Carga inicial de activos de índice
 
-El primer arranque necesita crear la plantilla y la política de ILM de
-`metricbeat-*` y el pipeline de ingesta. Eso requiere privilegios de
-administración que la API key de Metricbeat **no** tiene a propósito. Por eso se
-ejecuta una sola vez, con `elastic`:
+Ejecuta este bloque una sola vez, antes de arrancar la recopilación. Sustituye
+la entrada solicitada por una clave temporal con permisos para gestionar la
+plantilla y el ciclo de vida de Metricbeat. La clave del servicio queda
+almacenada en el keystore y se usa en los arranques normales.
 
 ```sh
-sudo /opt/metricbeat/metricbeat setup -e \
-  -E output.elasticsearch.hosts='["https://10.0.0.11:9200"]' \
-  -E output.elasticsearch.username=elastic \
-  -E output.elasticsearch.password='<contraseña de elastic>' \
-  -E output.elasticsearch.ssl.certificate_authorities='["/etc/metricbeat/certs/ca.crt"]'
+sudo bash -c '
+  set -a
+  source /etc/metricbeat/enginex.env
+  read -rsp "API key temporal de administración (id:api_key): " ENGINEX_SETUP_KEY
+  printf "\n"
+  metricbeat setup --index-management \
+    -E "output.elasticsearch.api_key=$ENGINEX_SETUP_KEY" \
+    -E setup.template.enabled=true -E setup.ilm.check_exists=true
+'
 ```
-
-Después se arranca el servicio con `METRICBEAT_API_KEY`. No hay que repetir
-`setup` en cada arranque.
 
 ## Comprobación
 

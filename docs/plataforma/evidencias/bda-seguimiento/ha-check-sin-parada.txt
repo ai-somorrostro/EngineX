@@ -1,0 +1,64 @@
+Prueba de alta disponibilidad de EngineX
+Fecha UTC: 2026-12-16T16:22:12Z
+Clúster:   http://127.0.0.1:9201
+Kibana:    http://127.0.0.1:5601
+
+== cluster/health ==
+{
+  "cluster_name" : "enginex",
+  "status" : "green",
+  "timed_out" : false,
+  "number_of_nodes" : 3,
+  "number_of_data_nodes" : 3,
+  "active_primary_shards" : 77,
+  "active_shards" : 154,
+  "relocating_shards" : 0,
+  "initializing_shards" : 0,
+  "unassigned_shards" : 0,
+  "unassigned_primary_shards" : 0,
+  "delayed_unassigned_shards" : 0,
+  "number_of_pending_tasks" : 0,
+  "number_of_in_flight_fetch" : 0,
+  "task_max_waiting_in_queue_millis" : 0,
+  "active_shards_percent_as_number" : 100.0
+}
+
+== cat/nodes ==
+name        ip         node.role master heap.percent disk.avail
+second-node 172.20.0.3 dim       *                37    519.6gb
+third-node  172.20.0.2 dim       -                75    519.6gb
+first-node  172.20.0.6 dim       -                66    519.6gb
+
+== cat/shards de los índices principales ==
+index                    shard prirep state   node
+enginex-evaluacion-audi  0     r      STARTED third-node
+enginex-evaluacion-audi  0     p      STARTED second-node
+enginex-manuales         0     r      STARTED first-node
+enginex-manuales         0     p      STARTED third-node
+enginex-historial-000001 0     p      STARTED third-node
+enginex-historial-000001 0     r      STARTED second-node
+enginex-catalogo         0     r      STARTED first-node
+enginex-catalogo         0     p      STARTED third-node
+enginex-historial-chats  0     r      STARTED first-node
+enginex-historial-chats  0     p      STARTED third-node
+enginex-documents        0     r      STARTED first-node
+enginex-documents        0     p      STARTED second-node
+
+== count por índice ==
+enginex-manuales             261630
+enginex-evaluacion-audi      2958
+enginex-catalogo             311
+enginex-historial            34
+enginex-historial-chats      11
+enginex-documents            1
+
+== búsqueda real en manuales ==
+total: {'value': 10000, 'relation': 'gte'}
+hit: {'make': 'mazda', 'model': 'mazda3', 'year': 2017, 'page': 196, 'document_page': 'mazda/2017-mazda3-owners-manual.md:196'}
+
+== búsqueda real en catálogo ==
+total: {'value': 311, 'relation': 'eq'}
+hit: {'make': 'MAZDA', 'model': 'MAZDA CX-70', 'bodyType': 'SUV', 'yearFrom': 2025}
+
+== API de estado de Kibana ==
+{"status":{"overall":{"level":"available"}}}
