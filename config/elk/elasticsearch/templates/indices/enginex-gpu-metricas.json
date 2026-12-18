@@ -1,0 +1,87 @@
+{
+  "index_patterns": [
+    "enginex-gpu-metricas-*"
+  ],
+  "priority": 300,
+  "composed_of": [
+    "enginex-settings-comunes"
+  ],
+  "template": {
+    "settings": {
+      "index.lifecycle.name": "enginex-gpu-metricas-policy"
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": {
+          "type": "date"
+        },
+        "host": {
+          "properties": {
+            "name": {
+              "type": "keyword"
+            }
+          }
+        },
+        "gpu": {
+          "properties": {
+            "index": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "keyword"
+            },
+            "label": {
+              "type": "keyword"
+            },
+            "uuid": {
+              "type": "keyword"
+            },
+            "utilization": {
+              "properties": {
+                "pct": {
+                  "type": "float"
+                }
+              }
+            },
+            "memory": {
+              "properties": {
+                "used": {
+                  "properties": {
+                    "mib": {
+                      "type": "long"
+                    },
+                    "pct": {
+                      "type": "float"
+                    }
+                  }
+                },
+                "total": {
+                  "properties": {
+                    "mib": {
+                      "type": "long"
+                    }
+                  }
+                }
+              }
+            },
+            "temperature": {
+              "properties": {
+                "c": {
+                  "type": "float"
+                }
+              }
+            },
+            "power": {
+              "properties": {
+                "w": {
+                  "type": "float"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

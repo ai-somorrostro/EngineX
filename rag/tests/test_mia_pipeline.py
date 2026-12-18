@@ -133,11 +133,14 @@ class TestBenchmarkPauseIntegration(unittest.TestCase):
 
         payload_otro = json.dumps({"data": [{"id": "/modelos/chat/Muse-Glimmer-30B-UD-Q6_K_XL.gguf"}]}).encode()
         payload_ok = json.dumps({"data": [{"id": "/modelos/chat/Qwen4-35B-A3B-UD-Q4_K_XL.gguf"}]}).encode()
+        payload_split = json.dumps({"data": [{"id": "/modelos/chat/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"}]}).encode()
 
         with patch.object(servidor_llama, "llama_pid", return_value=None):
             with patch.object(servidor_llama, "urlopen", return_value=FakeResp(payload_otro)):
                 self.assertFalse(servidor_llama.llama_activo(modelo="Qwen4-35B-A3B-UD-Q4_K_XL.gguf"))
             with patch.object(servidor_llama, "urlopen", return_value=FakeResp(payload_ok)):
+                self.assertTrue(servidor_llama.llama_activo(modelo="Qwen4-35B-A3B-UD-Q4_K_XL.gguf"))
+            with patch.object(servidor_llama, "urlopen", return_value=FakeResp(payload_split)):
                 self.assertTrue(servidor_llama.llama_activo(modelo="Qwen4-35B-A3B-UD-Q4_K_XL.gguf"))
 
     def test_benchmark_control_url_deriva_puerto_de_llama_url(self):

@@ -3,6 +3,7 @@
 import atexit
 import json
 import os
+import re
 import signal
 import subprocess
 import time
@@ -40,10 +41,16 @@ def _nombre_modelo_esperado(modelo: str | None) -> str:
     return ruta.name or (Path(modelo).name if modelo else "")
 
 
+def _normalizar_nombre_modelo(nombre: str) -> str:
+    """Normaliza el nombre base GGUF ignorando el sufijo de fragmentos divididos."""
+    return re.sub(r"-\d{5}-of-\d{5}(?=\.gguf$)", "", Path(nombre).name)
+
+
 def _modelo_en_servidor(modelo: str | None, timeout: float = 0.8) -> bool:
     if modelo is None:
         return _llama_saludable(timeout=timeout)
     objetivo = _nombre_modelo_esperado(modelo)
+    objetivo_norm = _normalizar_nombre_modelo(objetivo)
     try:
         with urlopen(f"{LLAMA_URL}/v1/models", timeout=timeout) as resp:
             datos = json.loads(resp.read().decode("utf-8"))
@@ -62,7 +69,10 @@ def _modelo_en_servidor(modelo: str | None, timeout: float = 0.8) -> bool:
             for clave in ("name", "model"):
                 if item.get(clave):
                     candidatos.append(str(item[clave]))
-    return any(objetivo in c for c in candidatos)
+    return any(
+        objetivo in c or (objetivo_norm and _normalizar_nombre_modelo(c) == objetivo_norm)
+        for c in candidatos
+    )
 
 
 def es_llama_remoto() -> bool:
@@ -150,7 +160,10 @@ def llama_activo(timeout: float = 0.5, modelo: str | None = None) -> bool:
     if modelo is None:
         return llama_pid() is not None or _llama_saludable(timeout=timeout)
     if llama_pid() is not None:
-        return bool(_llama_modelo_activo and Path(_llama_modelo_activo).name == _nombre_modelo_esperado(modelo))
+        return bool(
+            _llama_modelo_activo
+            and _normalizar_nombre_modelo(_llama_modelo_activo) == _normalizar_nombre_modelo(_nombre_modelo_esperado(modelo))
+        )
     return _modelo_en_servidor(modelo, timeout=timeout)
 
 

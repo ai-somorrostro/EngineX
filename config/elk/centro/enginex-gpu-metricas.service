@@ -1,0 +1,7 @@
+[Unit]
+Description=Publicar métricas NVIDIA de EngineX en Elasticsearch
+[Service]
+Type=oneshot
+EnvironmentFile=%h/bda-g6/gpu-metricas.env
+ExecStart=/usr/bin/python3 %h/EngineX/scripts/plataforma/monitorizar_gpu.py
+TimeoutStartSec=45

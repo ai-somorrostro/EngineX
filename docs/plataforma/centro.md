@@ -36,10 +36,10 @@ La prueba de [permisos](evidencias/centro/permisos.json) contrasta un permiso co
 
 ## Qué muestran los paneles y alertas
 
-La [exportación NDJSON](../../config/elk/kibana/saved_objects/enginex-dashboards.ndjson) contiene tres dashboards, 17 visualizaciones Lens y siete vistas de datos.
+La [exportación NDJSON](../../config/elk/kibana/saved_objects/enginex-dashboards.ndjson) contiene tres dashboards, 19 visualizaciones Lens y ocho vistas de datos.
 
 - **Ingesta y catálogo** muestra logs con modelo y estado HTTP, duración media por scraper y estado HTTP, y rechazos de formato por archivo. El indicador de catálogo cuenta vehículos con marca y modelo informados. En la comprobación había 310 de los 311 documentos del índice.
-- **Operación** muestra CPU media normalizada, memoria media y uso máximo de disco en una tabla por máquina. La red se representa en bytes por segundo por máquina e interfaz, excluyendo el tráfico local de loopback. La tabla de nodos muestra las muestras recibidas en el periodo. La de alertas cuenta los disparos que guardó el conector en los últimos siete días.
+- **Operación** muestra CPU media normalizada, memoria media y uso máximo de disco en una tabla por máquina. La red se representa en bytes por segundo por máquina e interfaz, excluyendo el tráfico local de loopback. La tabla de nodos muestra las muestras recibidas en el periodo. La de alertas cuenta los disparos que guardó el conector en los últimos siete días. La GPU NVIDIA de g6-gpu se recoge aparte mediante nvidia-smi y aparece en Operación. Consulta [monitorización GPU](gpu.md).
 - **Chatbot** muestra totales y evolución de preguntas y conversaciones desde vistas distintas. Las conversaciones se agrupan por fecha de última actualización. El percentil 95 refleja la latencia alta de las respuestas con duración registrada. Las tablas de marcas y estados usan `marca_normalizada` y `estado`. El panel no muestra el texto de las preguntas.
 
 Las cinco reglas se ejecutan cada minuto. Vigilan CPU superior al 80 % de media en cinco minutos, disco por encima del 85 %, 24 horas sin logs, cinco minutos sin métricas y errores de formato en los últimos 30 minutos. El conector escribe en `enginex-alertas`. La [captura de la alerta](evidencias/centro/alerta-activa.png) corresponde a una línea de prueba mal formada. La ausencia de métricas también disparó la regla durante un retraso del almacenamiento.

@@ -1,17 +1,17 @@
 metrica,Qwen4-35B-A3B-UD-Q4_K_XL,Inkling-2-Mini-UD-Q4_K_XL,Ornith-1.5-9B-Q8_0,Muse-Glimmer-30B-UD-Q6_K_XL,K2-Horizon-MoVA-36B-A4B-Q5_0,GLM-4.7-Flash-Q5_K_M,gemma-4-26B-A4B-it-UD-Q6_K_XL,Mistral-Small-3.1-24B-Instruct-2503-UD-Q6_K_XL
-% correctas (2),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
-% no lo sabe (1),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
-% incorrectas (0),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
-% sin alucinar (1 o 2),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
-Comprension media,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
-Puntos comprension,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
-% correctas (sin autoeval),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
-Comprension media (sin autoeval),N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A
-Tokens/s medio,112.24 tok/s,82.09 tok/s,72.80 tok/s,25.96 tok/s,93.03 tok/s,124.77 tok/s,116.22 tok/s,N/A
-Primer token (TTFT),0.49 s,4.46 s,2.83 s,23.02 s,5.13 s,5.53 s,4.62 s,N/A
-Vram media,22.99 GB,16.99 GB,8.58 GB,23.80 GB,25.65 GB,20.55 GB,22.60 GB,N/A
-Vram pico,23.00 GB,17.00 GB,8.58 GB,23.81 GB,25.65 GB,20.55 GB,22.60 GB,N/A
-Velocidad media,1.68 s/resp,5.83 s/resp,4.17 s/resp,26.77 s/resp,6.24 s/resp,6.14 s/resp,5.23 s/resp,N/A
-Tiempo de ejecucion,1801.18 s,6000.45 s,4289.49 s,26901.93 s,6369.08 s,6278.53 s,5366.47 s,N/A
-Respondidas,1000/1000,996/1000,1000/1000,1000/1000,997/1000,992/1000,997/1000,0/1000
-Evaluaciones,0,0,0,0,0,0,0,0
+% correctas (2),91.25% (469/514),89.69% (461/514),89.88% (462/514),86.58% (445/514),89.49% (460/514),87.55% (450/514),89.30% (459/514),85.60% (440/514)
+% no lo sabe (1),8.37% (43/514),9.53% (49/514),8.37% (43/514),13.04% (67/514),8.37% (43/514),8.56% (44/514),8.95% (46/514),9.14% (47/514)
+% incorrectas (0),0.39% (2/514),0.78% (4/514),1.75% (9/514),0.39% (2/514),2.14% (11/514),3.89% (20/514),1.75% (9/514),5.25% (27/514)
+% sin alucinar (1 o 2),99.61%,99.22%,98.25%,99.61%,97.86%,96.11%,98.25%,94.75%
+Comprension media,6.33 / 8,4.65 / 8,4.93 / 8,4.50 / 8,4.43 / 8,3.30 / 8,3.79 / 8,4.07 / 8
+Puntos comprension,3255 / 4112,2391 / 4112,2533 / 4112,2314 / 4112,2276 / 4112,1697 / 4112,1948 / 4112,2090 / 4112
+% correctas (sin autoeval),N/A,89.69% (461/514),89.88% (462/514),86.58% (445/514),89.49% (460/514),87.55% (450/514),89.30% (459/514),85.60% (440/514)
+Comprension media (sin autoeval),N/A,4.65 / 8,4.93 / 8,4.50 / 8,4.43 / 8,3.30 / 8,3.79 / 8,4.07 / 8
+Tokens/s medio,112.24 tok/s,82.03 tok/s,72.80 tok/s,25.96 tok/s,93.03 tok/s,124.82 tok/s,116.21 tok/s,32.91 tok/s
+Primer token (TTFT),0.49 s,4.25 s,2.83 s,23.02 s,5.13 s,5.39 s,4.63 s,0.17 s
+Vram media,22.99 GB,16.99 GB,8.58 GB,23.80 GB,25.65 GB,20.55 GB,22.60 GB,20.49 GB
+Vram pico,23.00 GB,17.00 GB,8.58 GB,23.81 GB,25.65 GB,20.55 GB,22.60 GB,20.49 GB
+Velocidad media,1.68 s/resp,7.54 s/resp,4.17 s/resp,26.77 s/resp,6.27 s/resp,6.11 s/resp,5.31 s/resp,2.90 s/resp
+Tiempo de ejecucion,1801.18 s,8161.21 s,4289.49 s,26901.93 s,6424.35 s,6462.03 s,5484.77 s,3042.99 s
+Respondidas,1000/1000,996/1000,1000/1000,1000/1000,1000/1000,998/1000,1000/1000,1000/1000
+Evaluaciones,514,514,514,514,514,514,514,514

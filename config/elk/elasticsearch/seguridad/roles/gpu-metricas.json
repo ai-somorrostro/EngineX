@@ -1,0 +1,14 @@
+{
+  "cluster": [],
+  "indices": [
+    {
+      "names": [
+        "enginex-gpu-metricas-*"
+      ],
+      "privileges": [
+        "create_doc",
+        "auto_configure"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Recoger las métricas GPU de EngineX
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=20s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

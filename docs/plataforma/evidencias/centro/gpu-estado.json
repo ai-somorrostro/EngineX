@@ -1,0 +1,1 @@
+{"total":{"value":11,"relation":"eq"},"ultima":{"@timestamp":"2026-12-18T08:31:20.759556+00:00","host":{"name":"g6-gpu"},"gpu":{"name":"NVIDIA RTX A6000","utilization":{"pct":0.0},"memory":{"used":{"mib":24654,"pct":0.5017094017094017},"total":{"mib":49140}},"temperature":{"c":30.0},"power":{"w":16.24}}}}

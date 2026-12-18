@@ -223,7 +223,8 @@ def tabla(nombre: str, titulo: str, data_view: str, campos: list[tuple[str, str]
 
 def serie_temporal(nombre: str, titulo: str, data_view: str, campo_fecha: str,
                    metricas: list[tuple[str, str, str]], consulta: str = "",
-                   desglose: tuple[str, str] | None = None, tipo: str = "line") -> dict:
+                   desglose: tuple[str, str] | None = None, tipo: str = "line",
+                   etiqueta_desglose: str = "Máquina e interfaz") -> dict:
     layer_id = id_unico(f"layer:{nombre}")
     columnas: dict = {}
     orden: list[str] = []
@@ -234,7 +235,7 @@ def serie_temporal(nombre: str, titulo: str, data_view: str, campo_fecha: str,
     eje_series = None
     if desglose:
         eje_series = id_unico(f"col:{nombre}:serie")
-        dimension = terms(eje_series, desglose[0], "Máquina e interfaz", size=50)
+        dimension = terms(eje_series, desglose[0], etiqueta_desglose, size=50)
         dimension["params"].update(secondaryFields=[desglose[1]], otherBucket=False,
                                    parentFormat={"id": "multi_terms"})
         columnas[eje_series] = dimension
@@ -483,6 +484,27 @@ def main() -> int:
         ],
     ]
 
+    if "EngineX - GPU" in vistas:
+        gpu = vistas["EngineX - GPU"]
+        lentes_operacion[1:1] = [
+            [
+                tabla("op-gpu", "GPU NVIDIA - uso, VRAM, temperatura y potencia", gpu,
+                      [("gpu.label", "GPU")],
+                      [("average", "gpu.utilization.pct", "GPU media"),
+                       ("average", "gpu.memory.used.pct", "VRAM media"),
+                       ("max", "gpu.memory.total.mib", "VRAM total (MiB)"),
+                       ("max", "gpu.temperature.c", "Temperatura máx. (°C)"),
+                       ("average", "gpu.power.w", "Potencia media (W)")],
+                      ancho_primera_columna=260),
+            ],
+            [
+                serie_temporal("op-gpu-tiempo", "Utilización de GPU y VRAM (%)", gpu, "@timestamp",
+                               [("average", "gpu.utilization.pct", "GPU"),
+                                ("average", "gpu.memory.used.pct", "VRAM")],
+                               desglose=("host.name", "gpu.label"), etiqueta_desglose="Equipo y GPU"),
+            ],
+        ]
+
     lentes_chatbot = [
         [
             metrica_unica("chat-total", "Preguntas registradas",
@@ -514,7 +536,7 @@ def main() -> int:
                   "Logs del scraper con estado HTTP, duración, rechazos de formato y tamaño del catálogo.",
                   lentes_datos, "now-30d"),
         dashboard("operacion", "[ENGINEX] Operación",
-                  "CPU normalizada, memoria, disco, velocidad de red, muestras por nodo y disparos registrados.",
+                  "CPU normalizada, memoria, disco, GPU NVIDIA, VRAM, velocidad de red, nodos y alertas.",
                   lentes_operacion, "now-15m"),
         dashboard("chatbot", "[ENGINEX] Chatbot",
                   "Preguntas y conversaciones por separado, latencia, marcas y resultados de las respuestas.",

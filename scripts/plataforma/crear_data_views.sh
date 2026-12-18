@@ -40,6 +40,7 @@ DATA_VIEWS=(
   "EngineX - Historial de preguntas|enginex-historial|fecha|EngineX - Historial consultas"
   "EngineX - Conversaciones|enginex-historial-chats|fecha|EngineX - Conversaciones"
   "EngineX - Métricas|metricbeat-*|@timestamp|metricbeat-*"
+  "EngineX - GPU|enginex-gpu-metricas-*|@timestamp|enginex-gpu-metricas-*"
 )
 
 existentes="$("${CURL[@]}" "$KIBANA_URL/api/data_views")"

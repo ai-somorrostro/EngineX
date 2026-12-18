@@ -468,10 +468,15 @@ def interpretar_chat(datos: InterpretarEntrada):
     modelo_local = os.getenv("LLAMA_MODEL_PATH", MODELO_LOCAL)
     try:
         cat = _catalogo_modelos()
-        vehiculo = _consulta_con_vehiculo_explicito(datos.mensaje, cat)
-        if vehiculo is not None:
-            _asegurar_modelo_cargado()
-            return InterpretarSalida(**vehiculo)
+    except (URLError, TimeoutError) as error:
+        raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
+
+    vehiculo = _consulta_con_vehiculo_explicito(datos.mensaje, cat)
+    if vehiculo is not None:
+        _asegurar_modelo_cargado()
+        return InterpretarSalida(**vehiculo)
+
+    try:
         res = interpretar_coche(
             datos.mensaje,
             datos.marca,
@@ -482,7 +487,11 @@ def interpretar_chat(datos: InterpretarEntrada):
             pendiente=datos.pendiente,
             historial=[m.model_dump() for m in datos.historial],
         )
-        if res.get("es_catalogo"):
+    except (OSError, ValueError, KeyError, IndexError) as error:
+        raise HTTPException(503, "No se pudo interpretar el vehículo con el modelo local.") from error
+
+    if res.get("es_catalogo"):
+        try:
             manuales = raiz_manuales()
             catalogo_res = consultar_catalogo(
                 manuales.parent / "csv",
@@ -491,10 +500,8 @@ def interpretar_chat(datos: InterpretarEntrada):
                 res.get("marca_catalogo", ""),
             )
             res["coches"] = catalogo_res.get("coches", [])
-    except (URLError, TimeoutError) as error:
-        raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
-    except (OSError, ValueError, KeyError, IndexError) as error:
-        raise HTTPException(503, "No se pudo interpretar el vehículo con el modelo local.") from error
+        except (URLError, TimeoutError, OSError) as error:
+            raise HTTPException(503, "No se pudo consultar el índice de manuales.") from error
     return InterpretarSalida(**res)
 
 
